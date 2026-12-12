@@ -1,28 +1,29 @@
-import { Card } from "../ui/Card";
+import { InfoCard } from "./InfoCard";
+
+const SHORTCUTS = [
+  { keys: "Alt + 1", label: "Toggle Standings" },
+  { keys: "Alt + 2", label: "Toggle Sector Compare" },
+  { keys: "Alt + 3", label: "Toggle Car Telemetry" },
+  { keys: "Alt + 4", label: "Toggle Driver Showcase" },
+  { keys: "Alt + 5", label: "Toggle Driver Telemetry" },
+];
 
 export function KeyboardShortcuts() {
-  const shortcuts = [
-    { key: "Alt + 1", action: "Toggle Standings" },
-    { key: "Alt + 2", action: "Toggle Sector Compare" },
-    { key: "Alt + 3", action: "Toggle Car Telemetry" },
-    { key: "Alt + 4", action: "Toggle Driver Showcase" },
-    { key: "Alt + 5", action: "Toggle Driver Telemetry" },
-  ];
-
   return (
-    <Card title="Keyboard Shortcuts">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-        {shortcuts.map(({ key, action }) => (
-          <div key={key} className="flex items-center gap-2.5 py-0.5">
-            <kbd className="inline-flex items-center px-2 py-0.5 rounded border border-zinc-600 bg-zinc-800/80 text-[11px] font-bold text-zinc-200 font-jetbrains min-w-[68px] justify-center">
-              {key}
-            </kbd>
-            <span className="text-xs text-zinc-400 font-jetbrains">
-              {action}
+    <InfoCard title="KEYBOARD SHORTCUTS">
+      <div className="flex flex-col gap-2">
+        {SHORTCUTS.map((sc) => (
+          <div
+            key={sc.keys}
+            className="flex items-center gap-[14px] rounded-[11px] bg-[#232326] px-[14px] py-3"
+          >
+            <span className="min-w-[86px] rounded-lg border border-[#52525b] bg-[#2b2b30] px-[10px] py-2 text-center font-jetbrains text-xs font-bold text-zinc-200">
+              {sc.keys}
             </span>
+            <span className="text-[15px] text-zinc-400">{sc.label}</span>
           </div>
         ))}
       </div>
-    </Card>
+    </InfoCard>
   );
 }

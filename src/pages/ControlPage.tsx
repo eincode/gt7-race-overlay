@@ -1,106 +1,84 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActiveSessionCard } from "../components/control/ActiveSessionCard";
-import { ControlHeader } from "../components/control/ControlHeader";
-import { DriversTable } from "../components/control/DriversTable";
-import { HealthCard } from "../components/control/HealthCard";
-import { KeyboardShortcuts } from "../components/control/KeyboardShortcuts";
-import { OverlayControls } from "../components/control/OverlayControls";
-import { RosterBuilder } from "../components/control/RosterBuilder";
-import { SessionModeCard } from "../components/control/SessionModeCard";
-import type { LocalDriver } from "../components/control/localDriver";
-import { AddDriverForm } from "../components/ui/AddDriverForm";
-import { useOverlayWS } from "../hooks/useOverlayWS";
-import { api } from "../lib/api";
-import { loadDriverPhotos, saveDriverPhotos } from "../lib/utils";
-import type {
-  DriversListResponse,
-  HealthResponse,
-  Session,
-  SessionMode,
-} from "../types";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../../lib/api";
+import { loadDriverPhotos, saveDriverPhotos } from "../../lib/utils";
+import { useOverlayWS } from "../../hooks/useOverlayWS";
+import { DEFAULT_STANDINGS_SOURCE, type RosterEntry, type Session } from "../../types";
+import { DriverPicker } from "./DriverPicker";
+import { DriversPage } from "./DriversPage";
+import { Header } from "./Header";
+import { buildPanels, OverlaysPage, PANEL_TITLES } from "./OverlaysPage";
+import type { PanelKey } from "./PanelCard";
+import { SessionPage } from "./SessionPage";
+import { SetupPage } from "./SetupPage";
+import type { NavKey } from "./Sidebar";
+import { Sidebar } from "./Sidebar";
+import { useOverlayPanels } from "./useOverlayPanels";
 
-const HEALTH_POLL_MS = 5_000;
-const DRIVERS_POLL_MS = 3_000;
+type RosterDriver = RosterEntry & { photoBase64: string | null };
 
-export function ControlPage() {
-  const { state: wsState } = useOverlayWS();
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
+type PickerState = { panelKey: PanelKey; tag: string };
+
+export function ControlV2() {
+  const [activeNav, setActiveNav] = useState<NavKey>("overlays");
   const [session, setSession] = useState<Session | null>(null);
-  const [drivers, setDrivers] = useState<DriversListResponse["drivers"]>([]);
+  const [sessionChecked, setSessionChecked] = useState(false);
+  const [draftRoster, setDraftRoster] = useState<RosterDriver[]>([]);
+  const [picker, setPicker] = useState<PickerState | null>(null);
+  const [photos, setPhotos] = useState(() => loadDriverPhotos());
   const [addError, setAddError] = useState<string | null>(null);
-
-  // Poll health
-  useEffect(() => {
-    let alive = true;
-    const poll = async () => {
-      try {
-        const h = await api.health();
-        if (!alive) return;
-        setHealth(h);
-        setHealthError(null);
-      } catch {
-        if (!alive) return;
-        setHealth(null);
-        setHealthError("Cannot reach server — is it running?");
-      }
-    };
-    void poll();
-    const id = setInterval(() => void poll(), HEALTH_POLL_MS);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
+  const { state: wsState } = useOverlayWS();
+  const {
+    panels,
+    busy,
+    error,
+    toggleStandings,
+    setStandingsSource,
+    toggleSector,
+    toggleCarTelemetry,
+    toggleShowcase,
+    toggleDriverTelemetry,
+    toggleTrackMap,
+    setSectorDriver,
+    setCarTelDriver,
+    setShowcaseDriver,
+    setDriverTelemetryDriver,
+  } = useOverlayPanels(wsState.overlayState);
 
   // Load session on mount
   useEffect(() => {
     api
       .getSession()
       .then((r) => setSession(r.session))
-      .catch(() => setSession(null));
+      .catch(() => setSession(null))
+      .finally(() => setSessionChecked(true));
   }, []);
 
-  // Poll drivers when session active
-  const driversTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Refresh photos when the session changes
   useEffect(() => {
-    if (driversTimer.current) clearInterval(driversTimer.current);
-    if (!session) {
-      setDrivers([]);
-      return;
-    }
-    const poll = () => {
-      api
-        .getDrivers()
-        .then((r) => setDrivers(r.drivers))
-        .catch(() => {});
-    };
-    poll();
-    driversTimer.current = setInterval(poll, DRIVERS_POLL_MS);
-    return () => {
-      if (driversTimer.current) clearInterval(driversTimer.current);
-    };
+    setPhotos(loadDriverPhotos());
   }, [session]);
 
   const handleSessionCreated = useCallback((s: Session) => setSession(s), []);
+
   const handleSessionDeleted = useCallback(() => {
     setSession(null);
-    setDrivers([]);
-  }, []);
-  const handleModeChanged = useCallback((m: SessionMode) => {
-    setSession((prev) => (prev ? { ...prev, mode: m } : null));
   }, []);
 
   const handleAddDriver = useCallback(
-    async (d: LocalDriver) => {
+    async (
+      name: string,
+      country: string,
+      photoBase64: string | null,
+      psnId: string,
+    ) => {
       if (!session) return;
       setAddError(null);
       try {
         const nextId =
           session.roster.reduce((max, r) => Math.max(max, r.id), 0) + 1;
-        await api.addDriver({ id: nextId, name: d.name, country: d.country, psnId: d.psnId ?? "" });
-        if (d.photoBase64) {
-          saveDriverPhotos({ ...loadDriverPhotos(), [nextId]: d.photoBase64 });
+        await api.addDriver({ id: nextId, name, country, psnId });
+        if (photoBase64) {
+          saveDriverPhotos({ ...loadDriverPhotos(), [nextId]: photoBase64 });
         }
         const r = await api.getSession();
         setSession(r.session);
@@ -111,51 +89,153 @@ export function ControlPage() {
     [session],
   );
 
+  const handleRemoveDriver = useCallback(
+    async (id: number) => {
+      if (!session) return;
+      setAddError(null);
+      try {
+        await api.deleteDriver(id);
+        const r = await api.getSession();
+        setSession(r.session);
+      } catch (e) {
+        setAddError((e as Error).message);
+      }
+    },
+    [session],
+  );
+
+  const setDriver = (panelKey: PanelKey, tag: string, id: number | null) => {
+    switch (panelKey) {
+      case "sector":
+        setSectorDriver(tag === "A" ? 0 : 1, id);
+        break;
+      case "carTelemetry":
+        setCarTelDriver(tag === "A" ? 0 : 1, id);
+        break;
+      case "driverShowcase":
+        setShowcaseDriver(id);
+        break;
+      case "driverTelemetry":
+        setDriverTelemetryDriver(id);
+        break;
+      case "standings":
+      case "trackMap":
+        break;
+    }
+  };
+
+  const togglePanel = (panelKey: PanelKey) => {
+    switch (panelKey) {
+      case "standings":
+        toggleStandings();
+        break;
+      case "sector":
+        toggleSector();
+        break;
+      case "carTelemetry":
+        toggleCarTelemetry();
+        break;
+      case "driverShowcase":
+        toggleShowcase();
+        break;
+      case "driverTelemetry":
+        toggleDriverTelemetry();
+        break;
+      case "trackMap":
+        toggleTrackMap();
+        break;
+    }
+  };
+
+  const handleSelect = (driverId: number | null) => {
+    if (!picker) return;
+    setDriver(picker.panelKey, picker.tag, driverId);
+    setPicker(null);
+  };
+
   return (
-    <div className="control-root min-h-screen p-6">
-      {/* Header */}
-      <ControlHeader health={health} />
+    <div className="flex min-h-screen bg-[#121214] font-barlow text-zinc-200">
+      <Sidebar
+        active={activeNav}
+        onNavChange={setActiveNav}
+        setup={!session}
+      />
 
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-3 items-start max-w-full flex-row px-20">
-        <div className="flex flex-col gap-4">
-          <HealthCard health={health} error={healthError} />
-
-          {session ? (
-            <>
-              <ActiveSessionCard
-                session={session}
-                onDeleted={handleSessionDeleted}
-              />
-              <SessionModeCard
-                session={session}
-                onModeChanged={handleModeChanged}
-              />
-              <AddDriverForm onAdd={(d) => void handleAddDriver(d)} />
-              {addError && (
-                <p className="text-sm text-red-400 font-jetbrains">
-                  {addError}
-                </p>
-              )}
-            </>
-          ) : (
-            <RosterBuilder onSessionCreated={handleSessionCreated} />
-          )}
-        </div>
-
-        {session && (
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!sessionChecked ? null : session ? (
           <>
-            <OverlayControls
-              key={session.id}
+            <Header
               session={session}
-              overlayState={wsState.overlayState}
+              onModeChanged={(mode) =>
+                setSession((prev) => (prev ? { ...prev, mode } : null))
+              }
             />
-            <div className="flex flex-col gap-4">
-              <KeyboardShortcuts />
-              {drivers.length > 0 && <DriversTable drivers={drivers} />}
-            </div>
+
+            {activeNav === "overlays" && (
+              <OverlaysPage
+                panels={buildPanels(panels, session.roster, photos)}
+                busy={busy}
+                error={error}
+                standingsSource={panels.standings.source ?? DEFAULT_STANDINGS_SOURCE}
+                onSlotClick={(panelKey, tag) => setPicker({ panelKey, tag })}
+                onToggle={togglePanel}
+                onStandingsSourceChange={setStandingsSource}
+              />
+            )}
+
+            {activeNav === "drivers" && (
+              <DriversPage
+                roster={session.roster}
+                onRemove={(id) => void handleRemoveDriver(id)}
+                onAddDriver={(name, country, photo, psnId) =>
+                  void handleAddDriver(name, country, photo, psnId)
+                }
+                error={addError}
+              />
+            )}
+
+            {activeNav === "session" && (
+              <SessionPage
+                session={session}
+                onModeChanged={(mode) =>
+                  setSession((prev) => (prev ? { ...prev, mode } : null))
+                }
+                onDelete={handleSessionDeleted}
+              />
+            )}
           </>
+        ) : (
+          <SetupPage
+            driverCount={draftRoster.length}
+            roster={draftRoster}
+            onRemove={(id) =>
+              setDraftRoster((prev) => prev.filter((d) => d.id !== id))
+            }
+            onAddDriver={(name, country, photoBase64, psnId) =>
+              setDraftRoster((prev) => [
+                ...prev,
+                {
+                  id: prev.reduce((max, d) => Math.max(max, d.id), 0) + 1,
+                  name,
+                  country,
+                  psnId,
+                  photoBase64,
+                },
+              ])
+            }
+            onCreated={handleSessionCreated}
+          />
         )}
       </div>
+
+      {picker && (
+        <DriverPicker
+          title={`${PANEL_TITLES[picker.panelKey]} · ${picker.tag}`}
+          roster={session?.roster ?? []}
+          onClose={() => setPicker(null)}
+          onSelect={handleSelect}
+        />
+      )}
     </div>
   );
 }
