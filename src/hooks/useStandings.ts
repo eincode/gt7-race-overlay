@@ -10,6 +10,8 @@ const STANDINGS_REFRESH_MS = 1000;
 /** Name and gap label for a position the game reported no driver for. */
 export const UNKNOWN_DRIVER_NAME = "Unknown driver";
 export const UNKNOWN_GAP_TEXT = "---";
+/** Opacity of an unknown-driver row's name and gap text, so it reads as a placeholder. */
+export const UNKNOWN_TEXT_OPACITY = 0.55;
 
 /** One standings row: rank, and seconds behind the leader / the car ahead (null when there is no gap). */
 export interface StandingRow {
@@ -18,20 +20,37 @@ export interface StandingRow {
   rank: number;
   toLeader: number | null;
   toAhead: number | null;
-  /** The server's own gap label from standingsV2 ("+2.986", "Leader"…); null when it sends none for this driver. */
+  /** The server's own gap label from standingsV2 ("+2.986", "Leader", "--" behind an unknown row…); null when it sends none for this driver. */
   gapText: string | null;
-  /** A position missing from the game's standings, filled so the ranks after it stay right. */
+  /** The server's interval to the car ahead in seconds (what gapText shows), from standingsV2; null with no time gap ("+1 Lap", "--", leader, unknown row). */
+  gapSeconds: number | null;
+  /** A position the relay sent as an unknown-driver row (no connected driver reports it). */
   unknown: boolean;
+  /** Fuel left (L); null for an unknown row or a driver with no telemetry yet. */
+  fuelLevel: number | null;
+  /** Tank size (L); 0 when unknown. */
+  fuelCapacity: number;
+  /** Session top speed (m/s); 0 until seen (or from a relay that doesn't send it). */
+  topSpeed: number;
+  /** Pit entries this session; 0 when unknown. */
+  pitStops: number;
+  /**
+   * The relay's standingsV2 row this snapshot was built from; null for an unknown row or a
+   * driver it has none for. Debug only (`?debug` interval reasons): not compared in
+   * sameStandings, so it refreshes only along with the fields that are.
+   */
+  relay: StandingsRow | null;
 }
 
-/** A slot in the base order: a driver ID, or null for a position no driver reported. */
+/** A slot in the base order: a driver ID, or null for an unknown-driver row. */
 type Slot = number | null;
 
 /**
  * The ordered slots (leader first) for the chosen source: the game's
- * reported standingsV2 positions, or the server-inferred raceState.order.
- * In game order, a position no driver claims (e.g. 1 and 3 but no 2) becomes
- * a null slot. Falls back to raceState.order while standingsV2 is empty.
+ * standings (standingsV2), or the server-inferred raceState.order. In game
+ * order the relay already seats drivers at their game-reported positions and
+ * sends unknown-driver rows (driverId null) for the rest of the field.
+ * Falls back to raceState.order while standingsV2 is empty.
  */
 function baseOrder(
   source: StandingsSource,
@@ -39,15 +58,9 @@ function baseOrder(
   standingsV2: readonly StandingsRow[],
 ): readonly Slot[] {
   if (source === "inferred" || standingsV2.length === 0) return order;
-  const slots: Slot[] = [];
-  let expected = 1;
-  for (const row of [...standingsV2].sort((a, b) => a.position - b.position)) {
-    for (; expected < row.position; expected++) slots.push(null);
-    slots.push(Number(row.driverId));
-    // Two drivers on the same position (mid-overtake) both keep their slot.
-    expected = Math.max(expected, row.position + 1);
-  }
-  return slots;
+  return [...standingsV2]
+    .sort((a, b) => a.position - b.position)
+    .map((row) => (row.driverId === null ? null : Number(row.driverId)));
 }
 
 /** Base order (leader first), then every driver it leaves out. Rank = index + 1. */
@@ -71,7 +84,7 @@ const gapOrNull = (ranked: boolean, gap: number | undefined) =>
  * Same as the phone app's toStandings: base order, then everyone it leaves
  * out; rank is the place in that list, drivers with no state entry are
  * skipped, and only drivers behind the leader and in the base order get a gap.
- * An empty game-order slot becomes an unknown-driver row.
+ * A null slot becomes an unknown-driver row.
  */
 function computeStandings(
   raceOrder: readonly number[],
@@ -80,7 +93,9 @@ function computeStandings(
   source: StandingsSource,
 ): StandingRow[] {
   const order = baseOrder(source, raceOrder, standingsV2);
-  const gapTexts = new Map(standingsV2.map((s) => [Number(s.driverId), s.gapText]));
+  const serverGaps = new Map(
+    standingsV2.flatMap((s) => (s.driverId === null ? [] : [[Number(s.driverId), s] as const])),
+  );
   return rankedIds(order, drivers).flatMap((id, i): StandingRow[] => {
     if (id === null) {
       return [
@@ -90,21 +105,36 @@ function computeStandings(
           toLeader: null,
           toAhead: null,
           gapText: UNKNOWN_GAP_TEXT,
+          gapSeconds: null,
           unknown: true,
+          fuelLevel: null,
+          fuelCapacity: 0,
+          topSpeed: 0,
+          pitStops: 0,
+          relay: null,
         },
       ];
     }
     const d = drivers[id];
     if (!d) return [];
     const ranked = i > 0 && i < order.length;
+    // The server's derived gap is to the car ahead in its inferred order, not
+    // the unknown car ahead here. (The relay already blanks gapText for this.)
+    const aheadUnknown = i > 0 && order[i - 1] === null;
     return [
       {
         id,
         rank: i + 1,
         toLeader: gapOrNull(ranked, d.derived?.gapToLeader),
-        toAhead: gapOrNull(ranked, d.derived?.gapToAhead),
-        gapText: gapTexts.get(id) ?? null,
+        toAhead: aheadUnknown ? null : gapOrNull(ranked, d.derived?.gapToAhead),
+        gapText: serverGaps.get(id)?.gapText ?? null,
+        gapSeconds: serverGaps.get(id)?.gapSeconds ?? null,
         unknown: false,
+        fuelLevel: d.telemetry?.fuelLevel ?? null,
+        fuelCapacity: d.telemetry?.fuelCapacity ?? 0,
+        topSpeed: d.derived?.topSpeed ?? 0,
+        pitStops: d.derived?.pitStops ?? 0,
+        relay: serverGaps.get(id) ?? null,
       },
     ];
   });
@@ -120,7 +150,12 @@ function sameStandings(a: StandingRow[], b: StandingRow[]): boolean {
         x.rank === y.rank &&
         x.toLeader === y.toLeader &&
         x.toAhead === y.toAhead &&
-        x.gapText === y.gapText
+        x.gapText === y.gapText &&
+        x.gapSeconds === y.gapSeconds &&
+        x.fuelLevel === y.fuelLevel &&
+        x.fuelCapacity === y.fuelCapacity &&
+        x.topSpeed === y.topSpeed &&
+        x.pitStops === y.pitStops
       );
     })
   );
