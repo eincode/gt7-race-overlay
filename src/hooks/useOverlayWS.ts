@@ -20,6 +20,7 @@ const DEFAULT_OVERLAY_STATE: OverlayState = {
   driverShowcase: { visible: false, driverId: null },
   driverTelemetry: { visible: false, driverId: null },
   trackMap: { visible: false },
+  fuelCompare: { visible: false, driverIds: [] },
 };
 
 const DEFAULT_STATE: OverlayData = {
@@ -37,6 +38,9 @@ const RECONNECT_DELAY_MS = 3000;
 export function useOverlayWS() {
   const [state, setState] = useState<OverlayData>(DEFAULT_STATE);
   const [connected, setConnected] = useState(false);
+  // True once the first `state` frame arrives; until then `raceState` is the
+  // placeholder default (mode "practice"), not the relay's.
+  const [hasState, setHasState] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const unmountedRef = useRef(false);
@@ -68,6 +72,7 @@ export function useOverlayWS() {
             roster: msg.roster,
           }));
         } else if (msg.type === "state") {
+          setHasState(true);
           setState((prev) => {
             const order = msg.raceState.order;
             const focusedId = order[0] ?? prev.focusedId;
@@ -116,5 +121,5 @@ export function useOverlayWS() {
     };
   }, [connect]);
 
-  return { state, connected };
+  return { state, connected, hasState };
 }

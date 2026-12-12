@@ -7,6 +7,8 @@ export interface RosterEntry {
   name: string;
   country: string;
   psnId: string;
+  /** Set while the driver has a photo on the relay; changes on every upload. See `driverPhotoUrl()`. */
+  photoVersion?: number;
 }
 
 export interface Session {
@@ -14,6 +16,8 @@ export interface Session {
   roster: RosterEntry[];
   status: SessionStatus;
   mode: SessionMode;
+  /** Layout id of the active track; switch it with `POST /session/track`. */
+  trackId: string;
   createdAt: number;
 }
 
@@ -26,15 +30,30 @@ export interface Session {
 export type StandingsSource = "game" | "inferred";
 export const DEFAULT_STANDINGS_SOURCE: StandingsSource = "game";
 
+/**
+ * What the leaderboard's right-hand box shows in race mode: gap to the leader,
+ * fuel left, session top speed, best lap, or pit stop count.
+ */
+export type StandingsColumn = "gap" | "fuel" | "topSpeed" | "bestLap" | "pitStops";
+export const DEFAULT_STANDINGS_COLUMN: StandingsColumn = "gap";
+
 export interface OverlayState {
-  /** `source` is optional until every relay server sends it; treat missing as DEFAULT_STANDINGS_SOURCE. */
-  standings: { visible: boolean; source?: StandingsSource };
+  /**
+   * `source` and `column` are optional until every relay server sends them;
+   * treat missing as DEFAULT_STANDINGS_SOURCE / DEFAULT_STANDINGS_COLUMN.
+   */
+  standings: { visible: boolean; source?: StandingsSource; column?: StandingsColumn };
   sector: { visible: boolean; driverIds: number[] }; // 0–2 IDs
   carTelemetry: { visible: boolean; driverIds: number[] }; // 0–2 IDs
   driverShowcase: { visible: boolean; driverId: number | null };
   driverTelemetry: { visible: boolean; driverId: number | null };
   trackMap: { visible: boolean };
+  /** 0–3 IDs, repeats allowed. Optional until every relay server sends it; treat missing as hidden. */
+  fuelCompare?: { visible: boolean; driverIds: number[] };
 }
+
+/** Most cards the fuel comparison panel shows. */
+export const FUEL_COMPARE_MAX_DRIVERS = 3;
 
 export interface DriverTelemetry {
   lapCount: number;
@@ -69,7 +88,14 @@ export interface DerivedData {
   gapToLeader: number;
   gapToAhead: number;
   arcFraction: number;
+  /** True from pit entry until the car is back above 80 km/h. */
   pitted: boolean;
+  /** Pit entries this session (counted on entry). */
+  pitStops: number;
+  /** Fastest speed (m/s) seen this session, 0 until seen. Optional until every relay server sends it. */
+  topSpeed?: number;
+  /** While pitted: ms since pit entry (server-ticked). Otherwise: the last completed stop's duration, 0 if none. */
+  pitTimeMs: number;
   /** 0-indexed sector the driver is currently in; resets to 0 at each new lap. */
   currentSector: number;
   /** Lap-relative ms when the current sector began (server-tracked). */
@@ -120,7 +146,8 @@ export interface StateBroadcast {
 }
 
 export interface StandingsRow {
-  driverId: string;
+  /** null for an unknown-driver row: a position the game counts but no connected driver reports. */
+  driverId: string | null;
   position: number;
   gapText: string;
   gapSeconds: number | null;

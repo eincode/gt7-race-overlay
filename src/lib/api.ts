@@ -4,6 +4,7 @@ import type {
   RosterEntry,
   SessionMode,
   SessionResponse,
+  StandingsColumn,
   StandingsSource,
   TrackMapData,
   TrackVenue,
@@ -95,6 +96,14 @@ export const api = {
     });
   },
 
+  /** Set a driver's photo (base64 data URL), or clear it with null. */
+  setDriverPhoto(driverId: number, photo: string | null): Promise<OkResponse & SessionResponse> {
+    return fetchJSON(`${baseUrl()}/driver/photo`, {
+      method: "POST",
+      body: JSON.stringify({ driverId, photo }),
+    });
+  },
+
   deleteDriver(driverId: number): Promise<OkResponse> {
     return fetchJSON<OkResponse>(`${baseUrl()}/driver`, {
       method: "DELETE",
@@ -111,11 +120,22 @@ export const api = {
     });
   },
 
+  // ── Session track ────────────────────────────────────────────────────────
+
+  /** Switch the active track mid-session; the server resets sector/pit state. */
+  setTrack(trackId: string): Promise<{ ok: boolean; trackId: string }> {
+    return fetchJSON(`${baseUrl()}/session/track`, {
+      method: "POST",
+      body: JSON.stringify({ trackId }),
+    });
+  },
+
   // ── Overlay panel controls ────────────────────────────────────────────────
 
   setStandings(body: {
     visible?: boolean;
     source?: StandingsSource;
+    column?: StandingsColumn;
   }): Promise<OkResponse> {
     return fetchJSON<OkResponse>(`${baseUrl()}/overlay/standings`, {
       method: "POST",
@@ -167,6 +187,27 @@ export const api = {
     return fetchJSON<OkResponse>(`${baseUrl()}/overlay/track-map`, {
       method: "POST",
       body: JSON.stringify(body),
+    });
+  },
+
+  /** 0–3 driver IDs; the same ID may repeat. */
+  setFuelCompare(body: {
+    visible?: boolean;
+    driverIds?: number[];
+  }): Promise<OkResponse> {
+    return fetchJSON<OkResponse>(`${baseUrl()}/overlay/fuel-compare`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  // ── Director (PS5 remote via relay serial) ───────────────────────────────
+
+  /** Send one director key (focus position or camera view) to the PS5 bridge. */
+  directorCommand(key: string): Promise<{ ok: boolean; key?: string }> {
+    return fetchJSON<{ ok: boolean; key?: string }>(`${baseUrl()}/director-command`, {
+      method: "POST",
+      body: JSON.stringify({ key }),
     });
   },
 
