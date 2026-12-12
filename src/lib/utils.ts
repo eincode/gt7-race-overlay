@@ -10,10 +10,15 @@ export function fmtLapMs(ms: number | null | undefined): string {
   return `${m}:${String(s).padStart(2, '0')}.${String(mmm).padStart(3, '0')}`;
 }
 
-/** Format a sector time from milliseconds → "SS.mmm". Returns "—" for invalid input. */
+/**
+ * Format a sector time from milliseconds → "SS.mmm", or "M:SS.mmm" once it
+ * reaches a minute. Returns "—" for invalid input.
+ */
 export function fmtSectorMs(ms: number | null | undefined): string {
   if (ms == null || ms < 0) return '—';
-  return (ms / 1000).toFixed(3);
+  const total = Math.floor(ms);
+  if (total < 60000) return (total / 1000).toFixed(3);
+  return fmtLapMs(total);
 }
 
 /** Format a 0.0–1.0 day-progression fraction → "HH:MM". */
@@ -102,4 +107,14 @@ export function createRosterLookup(roster: readonly RosterEntry[]): Record<numbe
 /** Get 1-indexed position of a driver in the current race order. */
 export function getDriverPosition(order: readonly number[], driverId: number): number {
   return order.indexOf(driverId) + 1;
+}
+
+/** Seconds → "M:SS.mmm" (minutes grow past 59, e.g. a race total "73:05.120"); negative → "OUTLAP". */
+export function formatLap(seconds: number): string {
+  if (seconds < 0) {
+    return "OUTLAP";
+  }
+  const m = Math.floor(seconds / 60);
+  const rest = seconds - m * 60;
+  return `${m}:${rest < 10 ? "0" : ""}${rest.toFixed(3)}`;
 }

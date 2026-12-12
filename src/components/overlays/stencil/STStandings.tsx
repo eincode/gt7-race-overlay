@@ -3,13 +3,13 @@ import {
   formatGap,
   UNKNOWN_DRIVER_NAME,
   UNKNOWN_GAP_TEXT,
+  UNKNOWN_TEXT_OPACITY,
   useSessionBestLaps,
   useStandingsSnapshot,
 } from "../../../hooks/useStandings";
-import { createRosterLookup, fmtTrackName } from "../../../lib/utils";
+import { createRosterLookup, fmtTrackName, formatLap } from "../../../lib/utils";
 import { DEFAULT_STANDINGS_SOURCE, type OverlayData } from "../../../types";
 import { Badge } from "./Badge";
-import { formatLap } from "./qualifying/result";
 import { chequered, clip, FONT, panelMotion, ST, stripes } from "./tokens";
 
 const ROW_HEIGHT = 38;
@@ -309,6 +309,7 @@ export function STStandings({ state, isVisible }: Props) {
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     lineHeight: 1,
+                    opacity: d.unknown ? UNKNOWN_TEXT_OPACITY : 1,
                   }}
                 >
                   {name}
@@ -337,6 +338,7 @@ export function STStandings({ state, isVisible }: Props) {
                   fontWeight: 600,
                   color: rightColor,
                   letterSpacing: 0.5,
+                  opacity: d.unknown ? UNKNOWN_TEXT_OPACITY : 1,
                 }}
               >
                 {rightText}

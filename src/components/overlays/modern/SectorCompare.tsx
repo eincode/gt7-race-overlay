@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { StandingRow } from "../../../hooks/useStandings";
 import type { DriverState, OverlayData, SectorStatus } from "../../../types";
-import { formatLap } from "../stencil/qualifying/result";
+import { formatLap } from "../../../lib/utils";
 import { useCurrentSector } from "../stencil/STCurrentSector/useCurrentSector";
 import {
   lapBoxWipe,
