@@ -1,13 +1,16 @@
 import { AnimatePresence, motion } from "motion/react";
+import { useState } from "react";
 import {
   UNKNOWN_DRIVER_NAME,
   UNKNOWN_GAP_TEXT,
   useSessionBestLaps,
   useStandingsSnapshot,
 } from "../../../hooks/useStandings";
+import { useFuelPerLap } from "../../../hooks/useFuelPerLap";
+import { formatPitTime, usePitDisplay } from "../../../hooks/usePitDisplay";
 import { createRosterLookup } from "../../../lib/utils";
-import { DEFAULT_STANDINGS_SOURCE, type OverlayData } from "../../../types";
-import { formatLap } from "../stencil/qualifying/result";
+import { DEFAULT_STANDINGS_COLUMN, DEFAULT_STANDINGS_SOURCE, type OverlayData } from "../../../types";
+import { formatLap } from "../../../lib/utils";
 import {
   lapBoxWipe,
   lapCounterSlideFromBehindLapBox,
@@ -17,12 +20,16 @@ import {
 import { Battle } from "./Battle";
 import { DriverShowcase } from "./DriverShowcase";
 import { DriverTelemetry } from "./DriverTelemetry";
-import { Leaderboard, type LeaderboardEntry } from "./Leaderboard";
+import { FuelCompare } from "./FuelCompare";
+import { Leaderboard, type LeaderboardEntry, type LeaderboardRowClick } from "./Leaderboard";
 import { SectorCompare } from "./SectorCompare";
+import { intervalDebugEnabled, intervalDebugReason } from "./intervalDebug";
+import { columnTitle, formatDetail } from "./standingsDetail";
 import { TrackMap } from "./TrackMap";
-import { S } from "./styles";
+import { RACE_NAME, S } from "./styles";
+import { WipeSwapText } from "./WipeSwapText";
 
-/** Lap box label, and whether the "N of M" counter follows it. */
+/** Session label, and whether the "N of M" counter follows it in the red box. */
 function headerLabel({ mode, phase }: OverlayData["raceState"]) {
   if (mode !== "race") return { label: mode.toUpperCase(), showCounter: false };
   if (phase === "finished") return { label: "FINISH", showCounter: false };
@@ -30,7 +37,17 @@ function headerLabel({ mode, phase }: OverlayData["raceState"]) {
   return { label: "LAP", showCounter: true };
 }
 
-export function Modern({ state }: { state: OverlayData }) {
+export function Modern({
+  state,
+  onLeaderboardRowClick,
+  highlightedDriverId,
+}: {
+  state: OverlayData;
+  /** Opt-in (director mirror only): click on a known driver's leaderboard row. Keep it referentially stable. */
+  onLeaderboardRowClick?: LeaderboardRowClick;
+  /** Opt-in (director mirror only): outline this driver's leaderboard row. */
+  highlightedDriverId?: number | null;
+}) {
   const { roster, raceState, drivers, overlayState } = state;
   const { mode, lap, totalLaps, order } = raceState;
   const isRace = mode === "race";
@@ -45,15 +62,49 @@ export function Modern({ state }: { state: OverlayData }) {
   );
   const bestLaps = useSessionBestLaps(drivers, `${state.session?.id}:${mode}`);
   const rosterById = createRosterLookup(roster);
+  // Live from every state frame (not the 1 Hz snapshot), so the pit timer ticks.
+  const pits = usePitDisplay(drivers);
+  // Tracked every frame, panel shown or not, so the per-lap figure is ready when it appears.
+  const fuelPerLap = useFuelPerLap(drivers);
 
-  const entries: LeaderboardEntry[] = standings.map(({ id, rank, gapText, unknown }) => {
-    if (unknown) return { id, name: UNKNOWN_DRIVER_NAME, detail: UNKNOWN_GAP_TEXT };
+  // Race only: what the box beside each name shows (the director picks it).
+  const column = overlayState.standings.column ?? DEFAULT_STANDINGS_COLUMN;
+  const standingsSource = overlayState.standings.source ?? DEFAULT_STANDINGS_SOURCE;
+  // `?debug` in the URL: say beside each row why its Interval box shows no time.
+  const [debug] = useState(intervalDebugEnabled);
+  const debugInterval = debug && isRace && column === "gap";
+  const debugCtx = { standingsV2: state.standingsV2, drivers, source: standingsSource };
+
+  const entries: LeaderboardEntry[] = standings.map((row, i) => {
+    const { id, unknown } = row;
+    if (unknown) {
+      const reason = debugInterval ? intervalDebugReason(row, UNKNOWN_GAP_TEXT, standings[i - 1], debugCtx) : null;
+      return {
+        id,
+        name: UNKNOWN_DRIVER_NAME,
+        country: "",
+        detail: UNKNOWN_GAP_TEXT,
+        unknown: true,
+        ...(reason && { debug: reason }),
+      };
+    }
     const bestLapMs = bestLaps.get(id) ?? drivers[id]?.telemetry?.bestLaptime ?? 0;
+    const pit = pits.get(id);
+    // Race: the chosen column (interval by default, "--" for the leader); otherwise each driver's best lap.
+    const { text, unit } = isRace
+      ? formatDetail(column, { ...row, bestLapMs })
+      : { text: formatLap(bestLapMs / 1000), unit: undefined };
+    const reason = debugInterval ? intervalDebugReason(row, text, standings[i - 1], debugCtx) : null;
     return {
       id,
       name: rosterById[id]?.name ?? `#${id}`,
-      // Race: the server's gap text, with the leader's box labelling the column; otherwise each driver's best lap.
-      detail: isRace ? (rank === 1 ? "GAP" : (gapText ?? "--")) : formatLap(bestLapMs / 1000),
+      country: rosterById[id]?.country ?? "",
+      detail: text,
+      ...(unit && { unit }),
+      // A column switch (or a mode change) wipes the box over to the new values.
+      detailKey: isRace ? column : mode,
+      pit: pit && { time: formatPitTime(pit.ms), final: pit.kind === "final" },
+      ...(reason && { debug: reason }),
     };
   });
 
@@ -65,54 +116,60 @@ export function Modern({ state }: { state: OverlayData }) {
       <AnimatePresence>
         {overlayState.standings.visible && (
           <motion.div key="panel" initial="hidden" animate="visible" exit="exit" style={S.panel}>
-            <div style={S.row}>
-              <motion.div
-                custom={leaderboardExitDuration}
-                variants={lapBoxWipe}
-                style={showCounter ? S.lap : S.lapAlone}
-              >
-                {label}
-              </motion.div>
+            <motion.div custom={leaderboardExitDuration} variants={lapBoxWipe} style={S.raceName}>
+              {RACE_NAME}
+            </motion.div>
 
-              {showCounter && (
-                <div style={S.hiddenUntilPastPreviousBoxEdge}>
+            <div style={S.table}>
+              <div style={S.sessionRow}>
+                <motion.div custom={leaderboardExitDuration} variants={lapBoxWipe} style={S.session}>
+                  <span style={S.lap}>{label}</span>
+                  {showCounter && (
+                    <div style={S.counterSlot}>
+                      <motion.div
+                        custom={leaderboardExitDuration}
+                        variants={lapCounterSlideFromBehindLapBox}
+                        style={S.counter}
+                      >
+                        <span style={S.counterNum}>{lap}</span>
+                        {totalLaps > 0 && (
+                          <>
+                            <span>of</span>
+                            <span style={S.counterNum}>{totalLaps}</span>
+                          </>
+                        )}
+                      </motion.div>
+                    </div>
+                  )}
+                </motion.div>
+
+                <div style={S.columnTitleSlot}>
                   <motion.div
                     custom={leaderboardExitDuration}
-                    variants={lapCounterSlideFromBehindLapBox}
-                    style={S.counter}
+                    variants={raceNameSlideFromBehindLapCounter}
+                    style={S.columnTitle}
                   >
-                    <span style={S.counterNum}>{lap}</span>
-                    {totalLaps > 0 && (
-                      <>
-                        <span>of</span>
-                        <span style={S.counterNum}>{totalLaps}</span>
-                      </>
-                    )}
+                    <WipeSwapText text={columnTitle(isRace, column)} />
                   </motion.div>
                 </div>
-              )}
-
-              <div style={S.hiddenUntilPastPreviousBoxEdge}>
-                <motion.div
-                  custom={leaderboardExitDuration}
-                  variants={raceNameSlideFromBehindLapCounter}
-                  style={S.raceNameWithLeadingGap}
-                >
-                  <div style={S.raceName}>Pagurismo BRZx86 Series Race 2</div>
-                </motion.div>
               </div>
-            </div>
 
-            <Leaderboard entries={entries} />
+              <Leaderboard
+                entries={entries}
+                onRowClick={onLeaderboardRowClick}
+                highlightedDriverId={highlightedDriverId}
+              />
+            </div>
           </motion.div>
         )}
       </AnimatePresence>
 
       <SectorCompare state={state} standings={standings} bestLaps={bestLaps} />
-      <DriverTelemetry state={state} standings={standings} />
+      <DriverTelemetry state={state} standings={standings} pits={pits} />
       <DriverShowcase state={state} standings={standings} />
       <TrackMap state={state} standings={standings} />
       <Battle state={state} standings={standings} />
+      <FuelCompare state={state} standings={standings} fuelPerLap={fuelPerLap} />
     </div>
   );
 }

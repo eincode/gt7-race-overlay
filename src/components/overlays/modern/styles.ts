@@ -4,6 +4,9 @@ import type { SectorStatus } from "../../../types";
 export const ACCENT_RED = "#E24A42";
 export const SKY_BLUE = "#5CC8F5";
 
+/** Series title in the top box of the leaderboard header and the results pages. */
+export const RACE_NAME = "Pagurismo BRZx86 Series Race 2";
+
 /**
  * Sized for a 2560×1440 canvas (OverlayPage at /overlay/modern). Values were
  * scaled ×4/3 from the original 1080p layout and rounded to whole px.
@@ -16,17 +19,30 @@ const SCREEN_MARGIN = 53;
 const BASE_FONT_SIZE = 21;
 
 const LAP_BOX_OPACITY = 1;
-const RADIUS = 5;
+export const RADIUS = 5;
 const BOX_HEIGHT = 43;
-const GAP_BEFORE_RACE_NAME = 11;
 const GAP_BETWEEN_HEADER_AND_LEADERBOARD = 11;
 
-const DARK_FILL = "rgba(0,0,0,0.6)";
-const POSITION_CELL_FILL = "rgba(0,0,0,0.85)";
+export const DARK_FILL = "rgba(0,0,0,0.6)";
+export const POSITION_CELL_FILL = "rgba(0,0,0,0.85)";
 
-const LEADERBOARD_WIDTH = 480;
+/** Three grey bands with a white "no" sign over them, 3:2 like a flag. */
+const NO_FLAG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 20">
+<rect width="30" height="6.67" fill="#bdbdbd"/>
+<rect y="6.67" width="30" height="6.67" fill="#d4d4d4"/>
+<rect y="13.33" width="30" height="6.67" fill="#e4e4e4"/>
+<circle cx="15" cy="10" r="5.8" fill="none" stroke="#fff" stroke-width="1.8"/>
+<line x1="10.9" y1="5.9" x2="19.1" y2="14.1" stroke="#fff" stroke-width="1.8"/>
+</svg>`;
+const NO_FLAG_IMAGE = `url("data:image/svg+xml,${encodeURIComponent(NO_FLAG_SVG)}")`;
+
+const LEADERBOARD_FLAG_WIDTH = 32;
+const LEADERBOARD_FLAG_GAP = 13;
+/** Fits the widest column title ("TOP SPEED") at the value text's size. */
+const LEADERBOARD_GAP_WIDTH = 160;
+/** Widened by the flag and its gap, and by the value box past its original 128px, so the name keeps its room. */
+const LEADERBOARD_WIDTH = 480 + LEADERBOARD_FLAG_WIDTH + LEADERBOARD_FLAG_GAP + (LEADERBOARD_GAP_WIDTH - 128);
 const LEADERBOARD_ROW_GAP = 3;
-const LEADERBOARD_GAP_WIDTH = 128;
 const POSITION_CELL_WIDTH = 64;
 const SLANT = 11;
 const SLASH_THICKNESS = 7;
@@ -70,33 +86,62 @@ export const S = {
     alignItems: "flex-start",
     gap: GAP_BETWEEN_HEADER_AND_LEADERBOARD,
   },
-  row: {
+  /** Session row and leaderboard rows, spaced like the rows themselves. */
+  table: {
     display: "flex",
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: "column",
+    gap: LEADERBOARD_ROW_GAP,
   },
-  hiddenUntilPastPreviousBoxEdge: {
-    overflow: "hidden",
+  /** Second header row: session state over the driver boxes, column title over the value boxes. */
+  sessionRow: {
+    display: "flex",
+    gap: LEADERBOARD_ROW_GAP,
+    width: LEADERBOARD_WIDTH,
+    height: BOX_HEIGHT,
   },
-  lap: {
+  /** Red session box (label + lap counter), as wide as a driver box (position cell through name). */
+  session: {
     ...box,
-    background: accentFill,
-    borderRadius: `${RADIUS}px 0 0 ${RADIUS}px`,
-  },
-  lapAlone: {
-    ...box,
+    flex: 1,
+    minWidth: 0,
+    justifyContent: "center",
     background: accentFill,
     borderRadius: RADIUS,
   },
+  /** Holds the counter, hiding it until it slides past the label's edge. Sized to the counter so label + counter centre together. */
+  counterSlot: {
+    minWidth: 0,
+    overflow: "hidden",
+  },
+  /** Holds the column title box, hiding it until it slides past the session box's edge. */
+  columnTitleSlot: {
+    flexShrink: 0,
+    width: LEADERBOARD_GAP_WIDTH,
+    overflow: "hidden",
+  },
+  lap: {
+    flexShrink: 0,
+  },
+  /** "N of M" after the label, on the same red. */
   counter: {
-    ...box,
+    display: "flex",
+    alignItems: "center",
     gap: 11,
-    background: DARK_FILL,
-    borderRadius: `0 ${RADIUS}px ${RADIUS}px 0`,
+    paddingLeft: 11,
   },
   counterNum: largeNumber,
-  raceNameWithLeadingGap: {
-    paddingLeft: GAP_BEFORE_RACE_NAME,
+  /** Title of the value column below it ("INTERVAL", "FUEL"…), right-aligned and sized like the values. */
+  columnTitle: {
+    position: "relative",
+    height: BOX_HEIGHT,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingRight: 16,
+    background: DARK_FILL,
+    borderRadius: RADIUS,
+    color: "#fff",
+    whiteSpace: "nowrap",
   },
   raceName: {
     ...box,
@@ -113,6 +158,7 @@ export const leaderboardStyles = {
     width: LEADERBOARD_WIDTH,
   },
   row: {
+    position: "relative",
     display: "flex",
     gap: LEADERBOARD_ROW_GAP,
     height: BOX_HEIGHT,
@@ -134,8 +180,27 @@ export const leaderboardStyles = {
     marginLeft: -SLANT,
     paddingLeft: SLANT + 13,
     paddingRight: 19,
+    gap: LEADERBOARD_FLAG_GAP,
     background: DARK_FILL,
     clipPath: `polygon(${SLANT}px 0, 100% 0, 100% 100%, 0 100%)`,
+  },
+  /** Fixed slot for the flag (or its placeholder) before the name. */
+  flagSlot: {
+    flexShrink: 0,
+    width: LEADERBOARD_FLAG_WIDTH,
+    display: "flex",
+  },
+  flag: {
+    width: LEADERBOARD_FLAG_WIDTH,
+    height: 21,
+    borderRadius: 3,
+    objectFit: "cover",
+  },
+  /** Grey "no flag" sign for unknown drivers and drivers with no (or no known) country. */
+  flagPlaceholder: {
+    display: "block",
+    backgroundImage: NO_FLAG_IMAGE,
+    backgroundSize: "100% 100%",
   },
   name: {
     fontWeight: 700,
@@ -146,6 +211,7 @@ export const leaderboardStyles = {
     textOverflow: "ellipsis",
   },
   gap: {
+    position: "relative",
     flexShrink: 0,
     width: LEADERBOARD_GAP_WIDTH,
     display: "flex",
@@ -156,7 +222,132 @@ export const leaderboardStyles = {
     borderRadius: RADIUS,
     fontVariantNumeric: "tabular-nums",
   },
+  /** Unit after a race-column value ("L", "km/h", "PITS"), smaller than the number. */
+  gapUnit: {
+    marginLeft: 4,
+    fontSize: 15,
+  },
+  /** Column switch only: a layer over the whole gap box holding the old or new value. */
+  gapSwapLayer: {
+    position: "absolute",
+    inset: 0,
+    overflow: "hidden",
+  },
+  /** Column switch only: the value in a swap layer, right-aligned like the gap box's own text. */
+  gapSwapText: {
+    width: "100%",
+    height: "100%",
+    boxSizing: "border-box",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingRight: 16,
+  },
 } satisfies Record<string, CSSProperties>;
+
+// ── Pit stop (leaderboard rows and the telemetry header) ────────────────────
+
+const PIT_YELLOW = "#FFD200";
+const PIT_TEXT = "#000";
+/** Tag fill once the stop is over, so the held result reads differently from the live timer. */
+const PIT_RESULT_COLOR = SKY_BLUE;
+
+const pitTimerText: CSSProperties = {
+  fontWeight: 700,
+  fontVariantNumeric: "tabular-nums",
+  color: PIT_TEXT,
+};
+
+export const pitStyles = {
+  /** Leaderboard: yellow layer wiping in over the gap box. */
+  timerOverGap: {
+    position: "absolute",
+    inset: 0,
+    overflow: "hidden",
+    background: PIT_YELLOW,
+    borderRadius: RADIUS,
+  },
+  /** Leaderboard: the timer text, right-aligned like the gap it covers. */
+  timerOverGapText: {
+    ...pitTimerText,
+    width: "100%",
+    height: "100%",
+    boxSizing: "border-box",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    paddingRight: 16,
+  },
+  /** Leaderboard: holds the PIT tag just past the row's right edge, hiding it until it clears the gap box. */
+  tagSlotPastRow: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: `calc(100% + ${LEADERBOARD_ROW_GAP}px)`,
+    overflow: "hidden",
+  },
+  /** Telemetry header: the slot opening beside the name box for the timer and tag. */
+  slotBesideName: {
+    flexShrink: 0,
+    overflow: "hidden",
+  },
+  slotBesideNameInner: {
+    display: "flex",
+    gap: LEADERBOARD_ROW_GAP,
+    paddingLeft: LEADERBOARD_ROW_GAP,
+    height: BOX_HEIGHT,
+  },
+  /** Telemetry header: standalone yellow timer box. Min width so the box doesn't jitter as the digits tick. */
+  timerBox: {
+    ...pitTimerText,
+    minWidth: 96,
+    boxSizing: "border-box",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    padding: "0 16px",
+    background: PIT_YELLOW,
+    borderRadius: RADIUS,
+    overflow: "hidden",
+  },
+  tagSlot: {
+    overflow: "hidden",
+  },
+} satisfies Record<string, CSSProperties>;
+
+/** Debug only (`?debug`): the interval reason, past the row's right edge and clear of the PIT tag. */
+export const intervalDebugStyle: CSSProperties = {
+  position: "absolute",
+  top: "50%",
+  left: `calc(100% + ${LEADERBOARD_ROW_GAP}px + 90px)`,
+  transform: "translateY(-50%)",
+  padding: "4px 10px",
+  borderRadius: 4,
+  background: "rgba(0,0,0,0.85)",
+  color: "#ffd84a",
+  fontFamily: '"JetBrains Mono", monospace',
+  fontSize: 15,
+  fontWeight: 500,
+  letterSpacing: 0,
+  whiteSpace: "nowrap",
+  pointerEvents: "none",
+};
+
+/** "PIT" tag box: red while in the pits, sky blue while the completed stop's time is held. */
+export function pitTagStyle(final: boolean): CSSProperties {
+  return {
+    height: "100%",
+    boxSizing: "border-box",
+    display: "flex",
+    alignItems: "center",
+    padding: "0 14px",
+    borderRadius: RADIUS,
+    fontWeight: 700,
+    letterSpacing: "0.08em",
+    background: final ? PIT_RESULT_COLOR : accentFill,
+    color: final ? POSITION_CELL_FILL : "#fff",
+  };
+}
 
 export function positionCellStyle(isLeader: boolean): CSSProperties {
   return {
@@ -208,10 +399,17 @@ export const telemetryStyles = {
   },
   nameSlot: {
     flex: 1,
+    minWidth: 0,
     overflow: "hidden",
+  },
+  /** Slides out from behind the position box, carrying the name box and the pit slot beside it. */
+  nameRow: {
+    display: "flex",
   },
   nameBox: {
     ...box,
+    flex: 1,
+    minWidth: 0,
     gap: 13,
     background: DARK_FILL,
     borderRadius: `0 ${RADIUS}px ${RADIUS}px 0`,
@@ -652,14 +850,15 @@ export const showcaseStyles = {
 export const TRACK_MAP_WIDTH = 613;
 export const TRACK_MAP_HEIGHT = 427;
 
-/** Map colours: no panel behind it, so the road carries its own dark fill to read over the game. */
+/** Map colours: no panel behind it, so the road is solid white edge to edge to read over the game. */
 export const trackMapColors = {
-  road: "#111114",
-  /** Applied to the road group as a whole, so overlapping road quads don't stack up darker. */
-  roadOpacity: 0.7,
+  road: "#ffffff",
+  /** Applied to the road group as a whole, so overlapping road quads don't stack up if this drops below 1. */
+  roadOpacity: 1,
   edge: "#ffffff",
   sector: ACCENT_RED,
-  start: "#ffffff",
+  /** Dark, so the start/finish line shows across the white road. */
+  start: "#111114",
   leaderLine: "rgba(255,255,255,0.7)",
   tagFill: POSITION_CELL_FILL,
   leaderFill: accentFill,
@@ -796,4 +995,149 @@ export function battlePositionStyle(column: 1 | 5, isLeader: boolean): CSSProper
     gridColumn: column,
     background: isLeader ? accentFill : POSITION_CELL_FILL,
   };
+}
+
+// ── Fuel compare ────────────────────────────────────────────────────────────
+
+const FUEL_CARD_WIDTH = 427;
+const FUEL_CARD_GAP = 16;
+export const FUEL_GAUGE_SEGMENTS = 20;
+
+/** Below this share of the tank, the gauge turns red. */
+export const FUEL_CRITICAL_FRACTION = 0.1;
+const FUEL_COLOR = PIT_YELLOW;
+/** Height of the pump icon, about the percentage digits' cap height. */
+const FUEL_ICON_HEIGHT = 40;
+
+export type FuelLevel = "ok" | "critical";
+
+const FUEL_LEVEL_COLOR: Record<FuelLevel, string> = {
+  ok: FUEL_COLOR,
+  critical: ACCENT_RED,
+};
+
+export const fuelStyles = {
+  /** Full canvas width, so the cards stay centred however many there are. */
+  row: {
+    position: "absolute",
+    bottom: SCREEN_MARGIN,
+    left: 0,
+    right: 0,
+    display: "flex",
+    justifyContent: "center",
+    alignItems: "flex-end",
+    gap: FUEL_CARD_GAP,
+  },
+  slot: {
+    flexShrink: 0,
+    width: FUEL_CARD_WIDTH,
+  },
+  card: {
+    display: "flex",
+    flexDirection: "column",
+    gap: LEADERBOARD_ROW_GAP,
+    color: "#fff",
+  },
+  /** Header spacing matches the telemetry panel's; the rows under it sit a row gap apart. */
+  header: {
+    display: "flex",
+    alignItems: "center",
+    marginBottom: GAP_BETWEEN_HEADER_AND_LEADERBOARD - LEADERBOARD_ROW_GAP,
+  },
+  body: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 13,
+    padding: "16px 21px 19px",
+    background: DARK_FILL,
+    borderRadius: RADIUS,
+  },
+  readout: {
+    display: "flex",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+  },
+  /** Pump icon and percentage, side by side. */
+  pctGroup: {
+    display: "flex",
+    // The icon's bottom edge sits on the digits' baseline, so the litres beside it still line up.
+    alignItems: "baseline",
+    gap: 11,
+  },
+  fuelIcon: {
+    flexShrink: 0,
+    height: FUEL_ICON_HEIGHT,
+    width: "auto",
+    display: "block",
+    color: FUEL_COLOR,
+  },
+  pct: {
+    fontSize: 51,
+    fontWeight: 700,
+    lineHeight: 1,
+    fontVariantNumeric: "tabular-nums",
+  },
+  pctUnit: {
+    fontSize: 24,
+    fontWeight: 700,
+    marginLeft: 3,
+    color: DIM_TEXT,
+  },
+  litres: {
+    fontSize: 24,
+    fontWeight: 700,
+    fontVariantNumeric: "tabular-nums",
+  },
+  capacity: {
+    fontSize: 17,
+    marginLeft: 5,
+    color: DIM_TEXT,
+    fontVariantNumeric: "tabular-nums",
+  },
+  gauge: {
+    display: "flex",
+    gap: 3,
+  },
+  gaugeSegment: {
+    flex: 1,
+    height: 13,
+    borderRadius: 1,
+  },
+  stats: {
+    display: "flex",
+    gap: LEADERBOARD_ROW_GAP,
+  },
+  stat: {
+    flex: 1,
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 3,
+    padding: "8px 0 9px",
+    background: DARK_FILL,
+    borderRadius: RADIUS,
+  },
+  statLabel: {
+    fontSize: 13,
+    letterSpacing: "0.12em",
+    color: DIM_TEXT,
+  },
+  statValue: {
+    fontSize: 24,
+    fontWeight: 700,
+    lineHeight: 1.2,
+    fontVariantNumeric: "tabular-nums",
+  },
+} satisfies Record<string, CSSProperties>;
+
+export function fuelGaugeSegmentStyle(lit: boolean, level: FuelLevel): CSSProperties {
+  const color = FUEL_LEVEL_COLOR[level];
+  return { ...fuelStyles.gaugeSegment, background: lit ? color : withOpacity(color, 0.18) };
+}
+
+/** Fuel left at the flag: blue with some to spare, red when it runs out first. */
+export function fuelAtFinishStyle(litres: number | null): CSSProperties {
+  if (litres == null) return fuelStyles.statValue;
+  return { ...fuelStyles.statValue, color: litres >= 0 ? SKY_BLUE : ACCENT_RED };
 }

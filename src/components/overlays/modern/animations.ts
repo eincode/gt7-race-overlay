@@ -1,4 +1,4 @@
-import type { Transition, Variants } from "motion/react";
+import type { TargetAndTransition, Transition, Variant, Variants } from "motion/react";
 
 const EASE_OUT_EXPO = [0.16, 1, 0.3, 1] as const;
 
@@ -89,9 +89,30 @@ export const leaderboardRowWipe: Variants = {
   }),
 };
 
+/**
+ * The leaderboard's own row wipe: like leaderboardRowWipe, but the clip is
+ * dropped once the row is in, so the PIT tag hanging off the row's right
+ * edge isn't clipped. The exit starts from an explicit unclipped inset,
+ * since "none" can't be interpolated.
+ */
+export const leaderboardRowWipeThenUnclip: Variants = {
+  hidden: { clipPath: COLLAPSED_TO_LEFT_EDGE },
+  visible: ({ fromTop }: RowPosition) => ({
+    clipPath: UNCLIPPED,
+    transition: delayedBy(leaderboardRowTiming(fromTop), LAP_BOX_WIPE_DURATION),
+    transitionEnd: { clipPath: "none" },
+  }),
+  exit: ({ fromBottom }: RowPosition) => ({
+    clipPath: [UNCLIPPED, COLLAPSED_TO_LEFT_EDGE],
+    transition: leaderboardRowTiming(fromBottom),
+  }),
+};
+
+const REORDER_DURATION = 0.65;
+
 /** Rows slide to their new slot when the order changes (an overtake). */
 export const rowReorder: Transition = {
-  layout: { duration: 0.65, ease: [0.65, 0, 0.35, 1] },
+  layout: { duration: REORDER_DURATION, ease: [0.65, 0, 0.35, 1] },
 };
 
 /**
@@ -177,3 +198,87 @@ export const barDropFromAbove: Variants = {
     transition: delayedBy(playedBackwards(raceNameTiming), exitDelay),
   }),
 };
+
+// ── Pit stop ────────────────────────────────────────────────────────────────
+// In: the yellow timer wipes in from the left with its text sliding in behind
+// the wipe, then the PIT tag slides out from behind the timer. Out: the same
+// played backwards (tag first, then the timer). Used with
+// initial="hidden" animate="visible" exit="hidden".
+
+const PIT_TAG_SLIDE_DURATION = 0.45;
+const pitTimerTiming: Timing = { duration: LAP_BOX_WIPE_DURATION, ease: EASE_OUT_EXPO, delay: 0 };
+const pitTextTiming: Timing = { duration: 0.55, ease: EASE_OUT_EXPO, delay: 0.08 };
+const pitTagTiming: Timing = { duration: PIT_TAG_SLIDE_DURATION, ease: EASE_OUT_EXPO, delay: 0.35 };
+/** The timer starts leaving once the tag has mostly tucked back in. */
+const PIT_TIMER_EXIT_DELAY = PIT_TAG_SLIDE_DURATION * 0.6;
+
+/** Yellow timer box wiping in from its left edge. */
+export const pitTimerWipe: Variants = {
+  hidden: { clipPath: COLLAPSED_TO_LEFT_EDGE, transition: { ...pitTimerTiming, delay: PIT_TIMER_EXIT_DELAY } },
+  visible: { clipPath: UNCLIPPED, transition: pitTimerTiming },
+};
+
+/** The timer's text, sliding in from the left behind the wipe (child of pitTimerWipe). */
+export const pitTimerTextSlide: Variants = {
+  hidden: { x: TUCKED_BEHIND_PREVIOUS_BOX, transition: { ...pitTextTiming, delay: PIT_TIMER_EXIT_DELAY } },
+  visible: { x: 0, transition: pitTextTiming },
+};
+
+/**
+ * Leaderboard column switch: the old value under a pitTimerWipe of the new
+ * one, clipped away from its left edge on the same timing so the two share
+ * the wipe's edge (the box fill is translucent, so the new value can't just
+ * cover it the way the yellow timer does). Same labels as pitTimerWipe.
+ */
+export const wipedAwayUnderPitTimerWipe: Variants = {
+  hidden: { clipPath: UNCLIPPED },
+  visible: { clipPath: COLLAPSED_TO_RIGHT_EDGE, transition: pitTimerTiming },
+};
+
+/** PIT tag sliding out from behind the timer box on its left. */
+export const pitTagSlideFromBehindTimer: Variants = {
+  hidden: { x: TUCKED_BEHIND_PREVIOUS_BOX, transition: { ...pitTagTiming, delay: 0 } },
+  visible: { x: 0, transition: pitTagTiming },
+};
+
+/** Opens room in a flex row for the timer and tag, and closes it once they're gone. */
+export const pitSlotOpen: Variants = {
+  hidden: {
+    width: 0,
+    transition: { ...pitTimerTiming, delay: PIT_TIMER_EXIT_DELAY + pitTimerTiming.duration * 0.5 },
+  },
+  visible: { width: "auto", transition: pitTimerTiming },
+};
+
+// ── Fuel compare ────────────────────────────────────────────────────────────
+
+/** Cards glide to stay centred when one is added or removed, on the leaderboard's overtake timing. */
+export const cardRecenter = rowReorder;
+/** A card added beside others waits for them to make room before it comes in. */
+export const CARD_RECENTER_DURATION = REORDER_DURATION;
+
+/** `custom` for variants wrapped by enteringAfter: the wrapped variant's own custom, plus the entrance hold. */
+export interface DelayedCustom<C = unknown> {
+  enterDelay: number;
+  custom: C;
+}
+
+function resolveVariant(variant: Variant | undefined, custom: unknown) {
+  return (typeof variant === "function" ? variant(custom, {}, {}) : variant) as TargetAndTransition | undefined;
+}
+
+/**
+ * The same variants, with the entrance held back by `custom.enterDelay`
+ * seconds on top of its own timing. The exit is untouched.
+ */
+export function enteringAfter(variants: Variants): Variants {
+  return {
+    hidden: ({ custom }: DelayedCustom) => resolveVariant(variants.hidden, custom) ?? {},
+    visible: ({ custom, enterDelay }: DelayedCustom) => {
+      const target = resolveVariant(variants.visible, custom) ?? {};
+      const transition = (target.transition ?? {}) as { delay?: number };
+      return { ...target, transition: { ...transition, delay: (transition.delay ?? 0) + enterDelay } };
+    },
+    exit: ({ custom }: DelayedCustom) => resolveVariant(variants.exit, custom) ?? {},
+  };
+}

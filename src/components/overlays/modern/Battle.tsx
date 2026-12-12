@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { formatGap, type StandingRow } from "../../../hooks/useStandings";
+import type { StandingRow } from "../../../hooks/useStandings";
 import type { OverlayData } from "../../../types";
 import {
   barDropFromAbove,
@@ -23,11 +23,22 @@ function ordinalSuffix(n: number) {
   return ["th", "st", "nd", "rd"][n % 10] ?? "th";
 }
 
-/** Seconds between the two cars, from their gaps to the leader; null when either is unknown. */
-function gapBetween(ahead: StandingRow, behind: StandingRow) {
-  const aheadToLeader = ahead.rank === 1 ? 0 : ahead.toLeader;
-  if (aheadToLeader == null || behind.toLeader == null) return null;
-  return behind.toLeader - aheadToLeader;
+/** Shown when there is no interval, same as the leaderboard. */
+const NO_GAP = "--";
+
+/**
+ * The interval as the leaderboard shows it (the relay's standingsV2 gaps).
+ * Next to each other: the car behind's own label, as-is ("+0.412", "+1 Lap").
+ * Further apart: the leaderboard intervals between them added up, formatted
+ * like the relay's; "--" when any of them has no time (lapped, unknown row,
+ * missing row).
+ */
+function gapBetween(standings: StandingRow[], ahead: StandingRow, behind: StandingRow): string {
+  if (behind.rank === ahead.rank + 1) return behind.gapText ?? NO_GAP;
+  const between = standings.filter((s) => s.rank > ahead.rank && s.rank <= behind.rank);
+  if (between.length !== behind.rank - ahead.rank || between.some((s) => s.gapSeconds == null)) return NO_GAP;
+  const total = between.reduce((sum, s) => sum + s.gapSeconds!, 0);
+  return `+${total.toFixed(3)}`;
 }
 
 interface Props {
@@ -50,7 +61,7 @@ export function Battle({ state, standings }: Props) {
     .sort((a, b) => a.rank - b.rank);
   // Keyed on the chosen pair, not on who is ahead, so an overtake between them doesn't replay the entrance.
   const pairKey = [...driverIds].sort((a, b) => a - b).join("-");
-  const gap = ahead && behind ? gapBetween(ahead, behind) : null;
+  const gap = ahead && behind ? gapBetween(standings, ahead, behind) : NO_GAP;
 
   return (
     // mode="wait": picking a new pair plays the old bar out before the new one comes in.
@@ -61,7 +72,7 @@ export function Battle({ state, standings }: Props) {
           <Name side="left" entry={roster.find((r) => r.id === ahead.id)} id={ahead.id} />
 
           <motion.div custom={HEADER_EXIT_DELAY} variants={lapBoxWipe} style={B.gap}>
-            {gap != null ? formatGap(gap) : "—"}
+            {gap}
           </motion.div>
 
           <Name side="right" entry={roster.find((r) => r.id === behind.id)} id={behind.id} />
