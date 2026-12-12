@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
 import type { OverlayData } from '../../../types';
-import { fmtLapMs, categoryInfo, loadDriverPhotos, createRosterLookup, getDriverPosition } from '../../../lib/utils';
+import { fmtLapMs, categoryInfo, createRosterLookup, getDriverPosition } from '../../../lib/utils';
+import { driverPhotoUrl } from '../../../lib/photos';
 import { ST, FONT, stripes, clip } from './tokens';
 import { Badge } from './Badge';
 
@@ -13,12 +13,6 @@ export function STShowcase({ state, isVisible }: Props) {
   const { roster, raceState, drivers } = state;
   const { driverId } = state.overlayState.driverShowcase;
 
-  // Hooks before any early return, so the hook order is the same every render.
-  const [photos, setPhotos] = useState<Record<number, string>>(() => loadDriverPhotos());
-  useEffect(() => {
-    if (isVisible) setPhotos(loadDriverPhotos());
-  }, [isVisible]);
-
   if (driverId == null) return null;
 
   const rosterById = createRosterLookup(roster);
@@ -26,7 +20,7 @@ export function STShowcase({ state, isVisible }: Props) {
   const tel = drivers[driverId]?.telemetry;
   if (!d || !tel) return null;
 
-  const photo = photos[driverId] ?? null;
+  const photo = driverPhotoUrl(d);
 
   const cat = categoryInfo(tel.carCategory);
   const currentPos = getDriverPosition(raceState.order, driverId);

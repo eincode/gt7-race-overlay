@@ -1,8 +1,8 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
 import placeholderPhoto from "../../../assets/driver-placeholder.png";
 import type { StandingRow } from "../../../hooks/useStandings";
-import { loadDriverPhotos } from "../../../lib/utils";
+import { driverPhotoUrl } from "../../../lib/photos";
+import type { RosterEntry } from "../../../types";
 import type { OverlayData } from "../../../types";
 import {
   lapBoxWipe,
@@ -38,7 +38,7 @@ export function DriverShowcase({ state, standings }: Props) {
     <AnimatePresence mode="wait">
       {visible && driverId != null && entry && (
         <motion.div key={driverId} initial="hidden" animate="visible" exit="exit" style={C.panel}>
-          <Photo driverId={driverId} name={entry.name} />
+          <Photo entry={entry} />
 
           <div style={C.nameRow}>
             <motion.div custom={HEADER_EXIT_DELAY} variants={lapBoxWipe} style={C.position}>
@@ -68,19 +68,14 @@ export function DriverShowcase({ state, standings }: Props) {
   );
 }
 
-/**
- * The photo uploaded in the control panel, else the helmet placeholder.
- * Read once per mount — the card remounts each time it is shown.
- */
-function Photo({ driverId, name }: { driverId: number; name: string }) {
-  const [photo] = useState(() => loadDriverPhotos()[driverId] ?? placeholderPhoto);
-
+/** The photo uploaded in the control panel (served by the relay), else the helmet placeholder. */
+function Photo({ entry }: { entry: RosterEntry }) {
   return (
     <motion.img
       custom={HEADER_EXIT_DELAY}
       variants={photoRiseFromNameBar}
-      src={photo}
-      alt={name}
+      src={driverPhotoUrl(entry) ?? placeholderPhoto}
+      alt={entry.name}
       style={C.photo}
     />
   );

@@ -80,25 +80,6 @@ export function fmtTimestamp(ms: number): string {
   return new Date(ms).toLocaleTimeString();
 }
 
-/** localStorage key for the driver photo map ({ [driverId]: base64DataUrl }). */
-export const DRIVER_PHOTOS_KEY = 'gt7:driver_photos';
-
-export function loadDriverPhotos(): Record<number, string> {
-  try {
-    return JSON.parse(localStorage.getItem(DRIVER_PHOTOS_KEY) ?? '{}') as Record<number, string>;
-  } catch {
-    return {};
-  }
-}
-
-export function saveDriverPhotos(photos: Record<number, string>): void {
-  localStorage.setItem(DRIVER_PHOTOS_KEY, JSON.stringify(photos));
-}
-
-export function clearDriverPhotos(): void {
-  localStorage.removeItem(DRIVER_PHOTOS_KEY);
-}
-
 /** Build a lookup map from roster array keyed by driver ID. */
 export function createRosterLookup(roster: readonly RosterEntry[]): Record<number, RosterEntry> {
   return Object.fromEntries(roster.map((d) => [d.id, d]));
