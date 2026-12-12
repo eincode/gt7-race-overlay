@@ -84,6 +84,7 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | `setCarTelemetry({visible?, driverIds?})` | `POST /overlay/car-telemetry` | Toggle car telemetry (0–2 drivers) |
 | `setDriverShowcase({visible?, driverId?})` | `POST /overlay/driver-showcase` | Toggle showcase (0–1 driver) |
 | `setDriverTelemetry({visible?, driverId?})` | `POST /overlay/driver-telemetry` | Toggle driver telemetry (0–1 driver) |
+| `setInputTelemetry({visible?, driverId?})` | `POST /overlay/input-telemetry` | Toggle the Modern input telemetry trace (0–1 driver) |
 | `directorCommand(key)` | `POST /director-command` | Body `{key}`, single char; relay taps that PS5 key (focus position / camera). 200 `{ok,key}`, 400 bad key, 503 `"serial not connected"` |
 | `wsUrl()` | — | WebSocket URL = base + `/overlay` |
 
@@ -104,11 +105,11 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | `SectorStatus` | `'purple' \| 'green' \| 'red' \| 'neutral'` |
 | `RosterEntry` | `id: number`, `name: string`, `country: string` (ISO alpha-2) |
 | `Session` | `id`, `roster`, `status`, `mode`, `createdAt` |
-| `DriverTelemetry` | Raw GT7 data: `lapCount`, `speed` (m/s), `EngineRPM`, `minAlertRPM`, `maxAlertRPM`, `gears`, `currentGear`, `suggestedGear`, `throttle` (0–255), `brake` (0–255), `fuelLevel` (L), `fuelCapacity` (L), `tyreTemp` [FL,FR,RL,RR] (°C), `carCategory`, `carCode`, `bestLaptime` (ms), `lastLaptime` (ms), `currentLap` (ms), `RaceStartPosition`, `steeringAngle?` (optional, degrees) |
+| `DriverTelemetry` | Raw GT7 data: `lapCount`, `speed` (m/s), `EngineRPM`, `minAlertRPM`, `maxAlertRPM`, `gears`, `currentGear`, `suggestedGear`, `throttle` (0–255), `brake` (0–255), `fuelLevel` (L), `fuelCapacity` (L), `tyreTemp` [FL,FR,RL,RR] (°C), `carCategory`, `carCode`, `bestLaptime` (ms), `lastLaptime` (ms), `currentLap` (ms), `RaceStartPosition`, `steeringAngle?` (optional, degrees), `wheelRotation?` (optional, radians) |
 | `DerivedData` | Server-computed: `rank`, `gapToLeader`, `gapToAhead`, `arcFraction`, `pitted`, `pitStops` (pit entries this session), `topSpeed?` (m/s, session max, 0 until seen; optional for older relays), `currentSector` (0-indexed), `sectors[]` (ms, 0 = incomplete), `sectorStatus[]`, `bestLapSectors[]` |
 | `DriverState` | `id`, `connected`, `lastSeen`, `telemetry: DriverTelemetry`, `derived: DerivedData` |
 | `RaceState` | `mode`, `trackId`, `sectorCount`, `lap`, `totalLaps`, `dayProgression`, `order: number[]` (driver IDs by position) |
-| `OverlayState` | Panel visibility: `standings`, `sector`, `carTelemetry`, `driverShowcase`, `driverTelemetry` (each with `visible` + optional driver IDs). `standings` also has `source?: StandingsSource` and `column?: StandingsColumn` — missing → `DEFAULT_STANDINGS_SOURCE` (`"game"`) / `DEFAULT_STANDINGS_COLUMN` (`"gap"`) |
+| `OverlayState` | Panel visibility: `standings`, `sector`, `carTelemetry`, `driverShowcase`, `driverTelemetry`, `trackMap`, `fuelCompare?`, `inputTelemetry?` (each with `visible` + optional driver IDs; the optional ones missing → hidden). `standings` also has `source?: StandingsSource` and `column?: StandingsColumn` — missing → `DEFAULT_STANDINGS_SOURCE` (`"game"`) / `DEFAULT_STANDINGS_COLUMN` (`"gap"`) |
 | `StandingsColumn` | `'gap' \| 'fuel' \| 'topSpeed' \| 'bestLap' \| 'pitStops'`; `DEFAULT_STANDINGS_COLUMN = 'gap'` |
 | `OverlayData` | Aggregated: `session`, `roster`, `raceState`, `drivers: Record<number, DriverState>`, `focusedId` (leader), `overlayState` |
 
@@ -209,9 +210,19 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 - **Gear shift indicator**: Gold up-arrow pulses when `suggestedGear > currentGear` AND RPM > `minAlertRPM`. Gear `0` displays as `"N"`.
 - **Steering angle**: Optional `steeringAngle` field. When absent, `STDriverTelemetry` shows centred neutral. Raw ±90° normalized to 0–100% L/R track.
 - **Country picker** (`CountryField`): Filters 173 countries by name/code, picks via `onMouseDown` (prevents blur races), arrow-key/Enter selection, caps results at 40.
-- **keyboard shortcuts enabled**: on the control page, when not in an input/select/textarea or an open dialog. `Alt+1`–`7` toggle overlay panels (`PANEL_SHORTCUTS` in `useKeyboardShortcuts.ts`; see `DESIGN.md`). Not on the director page, which only listens for `Esc` (cancel pending pick / close fuel compare; same input/dialog guards).
+- **keyboard shortcuts enabled**: on the control page, when not in an input/select/textarea or an open dialog. `Alt+1`–`8` toggle overlay panels (`PANEL_SHORTCUTS` in `useKeyboardShortcuts.ts`; see `DESIGN.md`). Not on the director page, which only listens for `Esc` (cancel pending pick / close fuel compare; same input/dialog guards).
 - **Speed**: Raw `speed` is m/s — convert with `msToKmh()` (× 3.6) for display.
 - **Throttle/brake**: Raw values 0–255 — convert with `bytePct()` for 0–100% display.
+
+## Input telemetry panel (Modern)
+
+`InputTelemetry.tsx` + `input-telemetry/`, driven by `overlayState.inputTelemetry` (`{visible, driverId}`, relay `POST /overlay/input-telemetry`). A solid black 820×168 strip with 20px rounded corners (`INPUT_PANEL_RADIUS`) and a drop shadow, lower centre (`bottom: SCREEN_MARGIN`), built from a reference design at 1080p ×4/3 (`inputStyles` / `INPUT_COLORS` in `styles.ts`); wipes in from the left (`shadowedBoxWipeFromLeft`: its clip reaches `INPUT_SHADOW_MARGIN` past the edges so the shadow isn't cut off), keyed by driver so a switch plays out the old panel and starts a fresh trace.
+
+- **Trace** (`InputTrace.tsx`): last 6 s (`INPUT_HISTORY_MS`) of throttle (green), brake (red), steering (grey, centred at 50%, full scale ±π/2 rad of `wheelRotation`, up = left), newest at the right edge, over five gridlines. `useInputHistory` stores one sample per state frame in a ref; starts empty when the panel mounts.
+- **Pedals** (`InputPedal.tsx`): brake, throttle — value on top (white when > 0), a top cap lit at 100, the bar, a bottom cap lit when > 0.
+- **Shift lights** (`ShiftLights.tsx`): 4 green + 2 red; reds start at `minAlertRPM`, each light one step of `(maxAlertRPM − minAlertRPM) / 2`. Off when the alert range is missing.
+- Gear (amber, `0` → `N`), speed (km/h), and the wheel (`InputWheel.tsx`, `wheelRotation` negated like the driver telemetry wheel, amber top marker).
+- Control page: Overlays tab card "Input telemetry" (DRV slot), `Alt+8`. Not on the director page.
 
 ## Results pages (`/result/qualifying`, `/result/race`)
 
@@ -264,7 +275,7 @@ src/
     SetupPage.tsx        → no-session setup: track + NewDriver + draft roster + create
     CountryField.tsx     → searchable country picker
     useOverlayPanels.ts  → overlay panel state + REST toggles
-    useKeyboardShortcuts.ts → Alt+1–7 panel toggles (PANEL_SHORTCUTS)
+    useKeyboardShortcuts.ts → Alt+1–8 panel toggles (PANEL_SHORTCUTS)
     useModeChange.tsx    → confirmed session-mode switching
     director/            → director page (see "Director page")
       constants.ts         → CameraView, CAMERA_KEY/ORDER/LABEL, TELEMETRY_CAMERAS, positionKey()
@@ -300,6 +311,7 @@ src/
   components/overlays/modern/  → Modern overlay (2560×1440, inline styles; not fully mapped here)
     index.tsx            → Modern shell; builds leaderboard entries (race column / best lap)
     Leaderboard.tsx      → leaderboard rows (`LeaderboardEntry`, memo'd with `sameEntries`)
+    InputTelemetry.tsx   → input trace panel (see "Input telemetry panel"); parts in input-telemetry/
     standingsDetail.ts   → formatDetail(): race-mode box text + unit per standings column; columnTitle(): header label
     WipeSwapText.tsx     → right-aligned text that wipes to its new value (leaderboard column title)
     styles.ts            → Modern style objects (incl. leaderboard `gapUnit`), RACE_NAME, shared fills

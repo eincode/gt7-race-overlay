@@ -14,6 +14,7 @@ export const PANEL_TITLES: Record<PanelKey, string> = {
   driverShowcase: "Driver showcase",
   trackMap: "Track map",
   fuelCompare: "Fuel compare",
+  inputTelemetry: "Input telemetry",
 };
 
 /** Slot tags for the two-driver compare panels (sector, car telemetry). */
@@ -113,6 +114,12 @@ export function buildPanels(
       title: PANEL_TITLES.fuelCompare,
       live: overlayState.fuelCompare?.visible ?? false,
       slots: slotsFor(roster, photos, overlayState.fuelCompare?.driverIds ?? [], FUEL_COMPARE_TAGS),
+    },
+    {
+      key: "inputTelemetry",
+      title: PANEL_TITLES.inputTelemetry,
+      live: overlayState.inputTelemetry?.visible ?? false,
+      slots: [slotFor(roster, photos, "DRV", overlayState.inputTelemetry?.driverId)],
     },
   ];
 }

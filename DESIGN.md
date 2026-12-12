@@ -308,7 +308,7 @@ Multi-slot panels (`Sector compare`, `Car telemetry`, `Fuel compare`) map slot A
 
 ### Keyboard shortcuts
 
-- `Alt + 1`–`7` toggle the panels in Overlays page order: Standings, Driver telemetry, Driver showcase, Track map, Sector compare, Car telemetry, Fuel compare.
+- `Alt + 1`–`8` toggle the panels in Overlays page order: Standings, Driver telemetry, Driver showcase, Track map, Sector compare, Car telemetry, Fuel compare, Input telemetry.
 - `PANEL_SHORTCUTS` in `useKeyboardShortcuts.ts` is the single source for both the listener and the Session page's shortcuts card. Add or reorder shortcuts there only; match on `KeyboardEvent.code` (`Digit1`…), since macOS Option changes `key`.
 - Ignored while typing (input, select, textarea, contenteditable), while any `[role="dialog"]` is open (modal, drawer, `ConfirmDialog`), when there is no session, on key repeat, and with Ctrl / Meta / Shift held.
 - Director page: no `Alt` shortcuts; only `Esc` (cancel a pending pick / close fuel compare), with the same typing/dialog guards. Shift+click on a leaderboard row always focuses the driver.
@@ -326,7 +326,7 @@ Multi-slot panels (`Sector compare`, `Car telemetry`, `Fuel compare`) map slot A
   - `TextField`: `aria-invalid` when invalid; label tied via `htmlFor`/`id`.
   - `IconButton`: required `label` → `aria-label` and `title`.
   - `Icon`, `StatusDot`, decorative glows: `aria-hidden`.
-- Use real `<button>`s for anything clickable (all primitives do). Keyboard shortcuts (`Alt+1`–`7`, see [Keyboard shortcuts](#keyboard-shortcuts)) are shown with `Keycap`.
+- Use real `<button>`s for anything clickable (all primitives do). Keyboard shortcuts (`Alt+1`–`8`, see [Keyboard shortcuts](#keyboard-shortcuts)) are shown with `Keycap`.
 - Respect reduced motion (`motion-reduce:animate-none`).
 
 ## Do / Don't

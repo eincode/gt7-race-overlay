@@ -201,6 +201,16 @@ export const api = {
     });
   },
 
+  setInputTelemetry(body: {
+    visible?: boolean;
+    driverId?: number | null;
+  }): Promise<OkResponse> {
+    return fetchJSON<OkResponse>(`${baseUrl()}/overlay/input-telemetry`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
   // ── Director (PS5 remote via relay serial) ───────────────────────────────
 
   /** Send one director key (focus position or camera view) to the PS5 bridge. */

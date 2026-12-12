@@ -25,6 +25,14 @@ function sameFuelCompare(a: OverlayState["fuelCompare"], b: OverlayState["fuelCo
   );
 }
 
+const NO_INPUT_TELEMETRY = { visible: false, driverId: null as number | null };
+
+function sameInputTelemetry(a: OverlayState["inputTelemetry"], b: OverlayState["inputTelemetry"]) {
+  const x = a ?? NO_INPUT_TELEMETRY;
+  const y = b ?? NO_INPUT_TELEMETRY;
+  return x.visible === y.visible && x.driverId === y.driverId;
+}
+
 const slotTag = (i: number) => String.fromCharCode(65 + i); // 0 → "A"
 
 /**
@@ -76,7 +84,8 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
         prev.driverTelemetry.visible === next.driverTelemetry.visible &&
         prev.driverTelemetry.driverId === next.driverTelemetry.driverId &&
         prev.trackMap.visible === next.trackMap.visible &&
-        sameFuelCompare(prev.fuelCompare, next.fuelCompare);
+        sameFuelCompare(prev.fuelCompare, next.fuelCompare) &&
+        sameInputTelemetry(prev.inputTelemetry, next.inputTelemetry);
       return equal ? prev : next;
     });
   }, [serverOverlayState]);
@@ -275,6 +284,26 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     );
   }
 
+  // ── Input Telemetry ──────────────────────────────────────────────────────
+
+  function toggleInputTelemetry() {
+    const current = panels.inputTelemetry ?? NO_INPUT_TELEMETRY;
+    const next = !current.visible;
+    void post(
+      "inputTelemetry",
+      () => api.setInputTelemetry({ visible: next, driverId: current.driverId }),
+      (p) => ({ ...p, inputTelemetry: { ...(p.inputTelemetry ?? NO_INPUT_TELEMETRY), visible: next } }),
+    );
+  }
+
+  function setInputTelemetryDriver(id: number | null) {
+    void post(
+      "inputTelemetry",
+      () => api.setInputTelemetry({ driverId: id }),
+      (p) => ({ ...p, inputTelemetry: { ...(p.inputTelemetry ?? NO_INPUT_TELEMETRY), driverId: id } }),
+    );
+  }
+
   // ── One-call show/hide (director page) ───────────────────────────────────
   // Each resolves to the error message, or null on success.
 
@@ -387,6 +416,7 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     toggleDriverTelemetry,
     toggleTrackMap,
     toggleFuelCompare,
+    toggleInputTelemetry,
     setSectorDriver,
     setCarTelDriver,
     setShowcaseDriver,
@@ -394,5 +424,6 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     showDriverTelemetry,
     hideDriverTelemetry,
     setFuelCompareDriver,
+    setInputTelemetryDriver,
   };
 }

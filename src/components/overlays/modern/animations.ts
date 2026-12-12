@@ -282,3 +282,21 @@ export function enteringAfter(variants: Variants): Variants {
     exit: ({ custom }: DelayedCustom) => resolveVariant(variants.exit, custom) ?? {},
   };
 }
+
+// ── Input telemetry ─────────────────────────────────────────────────────────
+
+/**
+ * A lone box wiping in from its left edge on the row wipe's timing, and back
+ * out to the left. The clip reaches `margin` px past every edge so the box's
+ * drop shadow isn't cut off; px only (no %), so motion can interpolate it.
+ * `width` is the box's width in px.
+ */
+export function shadowedBoxWipeFromLeft(width: number, margin: number): Variants {
+  const open = `inset(-${margin}px -${margin}px -${margin}px -${margin}px)`;
+  const collapsedToLeftEdge = `inset(-${margin}px ${width + margin}px -${margin}px -${margin}px)`;
+  return {
+    hidden: { clipPath: collapsedToLeftEdge },
+    visible: { clipPath: open, transition: leaderboardRowTiming(0) },
+    exit: { clipPath: collapsedToLeftEdge, transition: leaderboardRowTiming(0) },
+  };
+}

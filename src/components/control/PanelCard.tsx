@@ -10,7 +10,8 @@ export type PanelKey =
   | "driverShowcase"
   | "driverTelemetry"
   | "trackMap"
-  | "fuelCompare";
+  | "fuelCompare"
+  | "inputTelemetry";
 
 export type PanelData = {
   key: PanelKey;

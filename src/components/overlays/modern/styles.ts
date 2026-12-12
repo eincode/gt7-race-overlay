@@ -1141,3 +1141,174 @@ export function fuelAtFinishStyle(litres: number | null): CSSProperties {
   if (litres == null) return fuelStyles.statValue;
   return { ...fuelStyles.statValue, color: litres >= 0 ? SKY_BLUE : ACCENT_RED };
 }
+
+// ── Input telemetry ─────────────────────────────────────────────────────────
+// A solid black strip, lower centre: scrolling input trace, pedal bars, shift
+// lights, gear and speed, steering wheel. Sizes are the reference design's
+// 1080p pixels ×4/3, like the rest of the Modern overlay.
+
+export const INPUT_PANEL_WIDTH = 820;
+const INPUT_PANEL_HEIGHT = 168;
+/** Much rounder than the other Modern boxes (RADIUS). */
+const INPUT_PANEL_RADIUS = 20;
+/** Room the drop shadow needs past the panel's edges; the wipe's clip leaves this much free. */
+export const INPUT_SHADOW_MARGIN = 48;
+/** Height of the trace; its top and bottom gridlines are 0% and 100%. */
+export const INPUT_TRACE_HEIGHT = 140;
+/** What's left of the panel beside the pedals, dash and wheel. */
+export const INPUT_TRACE_WIDTH = 497;
+const INPUT_PEDAL_WIDTH = 25;
+const INPUT_PEDAL_CAP_HEIGHT = 5;
+const INPUT_PEDAL_BODY_HEIGHT = 109;
+const INPUT_PEDAL_GAP = 4;
+const INPUT_SHIFT_LIGHT_SIZE = 13;
+export const INPUT_WHEEL_SIZE = 128;
+
+export const INPUT_COLORS = {
+  background: "#080808",
+  border: "#1c1c1c",
+  grid: "#4a4a4a",
+  throttle: "#4FD84F",
+  brake: "#F25C3B",
+  steering: "#8A8A8A",
+  pedalEmpty: "#131313",
+  labelIdle: "#7a7a7a",
+  gear: "#E8A600",
+  wheel: "#808080",
+  shiftGreen: "#22E02A",
+  shiftRed: "#FF2A2A",
+  shiftOff: "#262626",
+} as const;
+
+export const inputStyles = {
+  /** Full canvas width so the panel stays centred. */
+  row: {
+    position: "absolute",
+    bottom: SCREEN_MARGIN,
+    left: 0,
+    right: 0,
+    display: "flex",
+    justifyContent: "center",
+    pointerEvents: "none",
+  },
+  panel: {
+    width: INPUT_PANEL_WIDTH,
+    height: INPUT_PANEL_HEIGHT,
+    boxSizing: "border-box",
+    display: "flex",
+    alignItems: "stretch",
+    padding: "0 7px 0 5px",
+    background: INPUT_COLORS.background,
+    border: `1px solid ${INPUT_COLORS.border}`,
+    borderRadius: INPUT_PANEL_RADIUS,
+    // Fits inside INPUT_SHADOW_MARGIN: 10px down + 28px blur.
+    boxShadow: "0 10px 28px rgba(0,0,0,0.6), 0 2px 6px rgba(0,0,0,0.5)",
+    color: "#fff",
+  },
+  trace: {
+    width: INPUT_TRACE_WIDTH,
+    flexShrink: 0,
+    alignSelf: "center",
+    height: INPUT_TRACE_HEIGHT,
+    display: "block",
+    overflow: "visible",
+  },
+  pedals: {
+    display: "flex",
+    gap: 11,
+    marginLeft: 8,
+  },
+  pedal: {
+    width: INPUT_PEDAL_WIDTH,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "stretch",
+    gap: INPUT_PEDAL_GAP,
+    paddingTop: 4,
+  },
+  pedalLabel: {
+    height: 19,
+    fontSize: 14,
+    fontWeight: 700,
+    lineHeight: "19px",
+    textAlign: "center",
+    fontVariantNumeric: "tabular-nums",
+    letterSpacing: "-0.02em",
+  },
+  pedalCap: {
+    height: INPUT_PEDAL_CAP_HEIGHT,
+  },
+  pedalBody: {
+    height: INPUT_PEDAL_BODY_HEIGHT,
+    position: "relative",
+    background: INPUT_COLORS.pedalEmpty,
+  },
+  pedalFill: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  /** Shift lights over gear, speed and unit. */
+  dash: {
+    width: 88,
+    marginLeft: 16,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    paddingTop: 10,
+  },
+  shiftLights: {
+    display: "flex",
+    gap: 2,
+  },
+  shiftLight: {
+    width: INPUT_SHIFT_LIGHT_SIZE,
+    height: INPUT_SHIFT_LIGHT_SIZE,
+    borderRadius: "50%",
+  },
+  gear: {
+    marginTop: 7,
+    height: 68,
+    fontSize: 84,
+    fontWeight: 800,
+    lineHeight: "68px",
+    color: INPUT_COLORS.gear,
+  },
+  speed: {
+    marginTop: 11,
+    fontSize: 25,
+    fontWeight: 700,
+    lineHeight: 1,
+    fontVariantNumeric: "tabular-nums",
+  },
+  speedUnit: {
+    marginTop: 4,
+    fontSize: 18,
+    fontWeight: 700,
+    lineHeight: 1,
+  },
+  wheel: {
+    width: INPUT_WHEEL_SIZE,
+    height: INPUT_WHEEL_SIZE,
+    alignSelf: "center",
+    marginLeft: 8,
+    display: "block",
+  },
+} satisfies Record<string, CSSProperties>;
+
+export function inputPedalCapStyle(lit: boolean, color: string): CSSProperties {
+  return { ...inputStyles.pedalCap, background: lit ? color : INPUT_COLORS.pedalEmpty };
+}
+
+export function inputPedalLabelStyle(active: boolean): CSSProperties {
+  return { ...inputStyles.pedalLabel, color: active ? "#fff" : INPUT_COLORS.labelIdle };
+}
+
+export function inputShiftLightStyle(lit: boolean, color: string): CSSProperties {
+  return {
+    ...inputStyles.shiftLight,
+    background: lit ? color : INPUT_COLORS.shiftOff,
+    boxShadow: lit ? `0 0 6px ${color}` : "none",
+  };
+}

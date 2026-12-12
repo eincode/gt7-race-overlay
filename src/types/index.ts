@@ -50,6 +50,8 @@ export interface OverlayState {
   trackMap: { visible: boolean };
   /** 0–3 IDs, repeats allowed. Optional until every relay server sends it; treat missing as hidden. */
   fuelCompare?: { visible: boolean; driverIds: number[] };
+  /** Optional until every relay server sends it; treat missing as hidden. */
+  inputTelemetry?: { visible: boolean; driverId: number | null };
 }
 
 /** Most cards the fuel comparison panel shows. */

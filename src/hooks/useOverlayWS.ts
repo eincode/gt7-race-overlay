@@ -21,6 +21,7 @@ const DEFAULT_OVERLAY_STATE: OverlayState = {
   driverTelemetry: { visible: false, driverId: null },
   trackMap: { visible: false },
   fuelCompare: { visible: false, driverIds: [] },
+  inputTelemetry: { visible: false, driverId: null },
 };
 
 const DEFAULT_STATE: OverlayData = {

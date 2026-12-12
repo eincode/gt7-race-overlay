@@ -56,11 +56,13 @@ export function ControlPage() {
     toggleDriverTelemetry,
     toggleTrackMap,
     toggleFuelCompare,
+    toggleInputTelemetry,
     setSectorDriver,
     setCarTelDriver,
     setShowcaseDriver,
     setDriverTelemetryDriver,
     setFuelCompareDriver,
+    setInputTelemetryDriver,
   } = useOverlayPanels(wsState.overlayState);
 
   // Load session on mount
@@ -177,6 +179,9 @@ export function ControlPage() {
       case "driverTelemetry":
         setDriverTelemetryDriver(id);
         break;
+      case "inputTelemetry":
+        setInputTelemetryDriver(id);
+        break;
       case "fuelCompare":
         setFuelCompareDriver(slot, id);
         break;
@@ -209,6 +214,9 @@ export function ControlPage() {
       case "fuelCompare":
         toggleFuelCompare();
         break;
+      case "inputTelemetry":
+        toggleInputTelemetry();
+        break;
     }
   };
 
@@ -220,6 +228,7 @@ export function ControlPage() {
     if (slots) return slots.index < 0 ? null : (slots.ids[slots.index] ?? null);
     if (panelKey === "driverShowcase") return panels.driverShowcase.driverId ?? null;
     if (panelKey === "driverTelemetry") return panels.driverTelemetry.driverId ?? null;
+    if (panelKey === "inputTelemetry") return panels.inputTelemetry?.driverId ?? null;
     return null;
   };
 

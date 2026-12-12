@@ -21,6 +21,7 @@ import { Battle } from "./Battle";
 import { DriverShowcase } from "./DriverShowcase";
 import { DriverTelemetry } from "./DriverTelemetry";
 import { FuelCompare } from "./FuelCompare";
+import { InputTelemetry } from "./InputTelemetry";
 import { Leaderboard, type LeaderboardEntry, type LeaderboardRowClick } from "./Leaderboard";
 import { SectorCompare } from "./SectorCompare";
 import { intervalDebugEnabled, intervalDebugReason } from "./intervalDebug";
@@ -170,6 +171,7 @@ export function Modern({
       <TrackMap state={state} standings={standings} />
       <Battle state={state} standings={standings} />
       <FuelCompare state={state} standings={standings} fuelPerLap={fuelPerLap} />
+      <InputTelemetry state={state} />
     </div>
   );
 }
