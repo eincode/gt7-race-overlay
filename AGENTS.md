@@ -20,23 +20,28 @@ No lint, test, or formatter scripts. No README.
 
 ## Architecture
 
-Two-page React 18 SPA — Vite 6, TypeScript 5.6 (strict), React Router v7:
+Multi-page React 18 SPA — Vite 6, TypeScript 5.6 (strict), React Router v7:
 
 ```
 main.tsx → App.tsx (BrowserRouter)
   /               → redirects to /control
-  /control        → ControlPage (race director dashboard, Tailwind)
+  /control        → ControlPage (race director dashboard, Tailwind + DESIGN.md)
+  /control/director → DirectorPage (standalone, no top bar; interactive scaled mirror of the Modern overlay)
+  /control/v2     → redirects to /control (old bookmarks)
   /overlay/stencil → OverlayPage (OBS browser source, 1920×1080 transparent)
+  /overlay/modern  → OverlayPage with Overlay={Modern} (OBS browser source, 2560×1440 transparent)
+  /result/qualifying → QualifyingResults (OBS browser source, 2560×1440 transparent, Modern style)
+  /result/race       → RaceResults (same board)
 ```
 
-Both pages share `useOverlayWS()` — a single WebSocket connection to the telemetry relay server.
+All pages share `useOverlayWS()` — a single WebSocket connection to the telemetry relay server.
 
 ## Styling split — critical
 
-- **Control panel** (`/control`): **Tailwind v4** classes via `@tailwindcss/vite` plugin.
+- **Control panel** (`/control`): **Tailwind v4** classes via `@tailwindcss/vite` plugin, following **`DESIGN.md`** — glass/indigo `@theme` tokens from `src/index.css` and the primitives in `src/components/control/ui/`.
 - **Overlay** (`/overlay/stencil`): **Inline `style` props only**, using tokens from `src/components/overlays/stencil/tokens.ts`. Tailwind styles must NOT be added to overlay components — they bleed into OBS.
 
-Google Fonts: Barlow Condensed, Oswald, JetBrains Mono (loaded via `<link>` in `index.html`).
+Google Fonts: Barlow Condensed, Oswald, JetBrains Mono (overlays), Montserrat, Inter (control panel) — loaded via `<link>` in `index.html`.
 
 ## External dependency
 
@@ -68,24 +73,25 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 
 | Function | Endpoint | Purpose |
 |----------|----------|---------|
-| `health()` | `GET /health` | Health check (polled every 5s by HealthCard) |
+| `health()` | `GET /health` | Health check |
 | `getSession()` | `GET /session` | Current session |
 | `createSession(roster, mode, trackId)` | `POST /session` | Create session (driver IDs assigned 1..n) |
 | `deleteSession()` | `DELETE /session` | Delete session, clears localStorage photos |
-| `getDrivers()` | `GET /drivers` | Driver list (polled every 3s by DriversTable) |
+| `getDrivers()` | `GET /drivers` | Driver list |
 | `setMode(mode)` | `POST /session/mode` | Change mode (Race/Qualifying/Practice) |
-| `setStandings({visible?, source?})` | `POST /overlay/standings` | Toggle standings; `source` `"game"` (default, orders by `standingsV2.position`) or `"inferred"` (orders by `raceState.order`) |
+| `setStandings({visible?, source?, column?})` | `POST /overlay/standings` | Toggle standings; `source` `"game"` (default, orders by `standingsV2.position`) or `"inferred"` (orders by `raceState.order`); `column` `"gap"` (default) \| `"fuel"` \| `"topSpeed"` \| `"bestLap"` \| `"pitStops"` — the Modern leaderboard's right-hand box, race mode only (relay 400s any other value; see "Leaderboard column") |
 | `setSector({visible?, driverIds?})` | `POST /overlay/sector` | Toggle sector compare (0–2 drivers) |
 | `setCarTelemetry({visible?, driverIds?})` | `POST /overlay/car-telemetry` | Toggle car telemetry (0–2 drivers) |
 | `setDriverShowcase({visible?, driverId?})` | `POST /overlay/driver-showcase` | Toggle showcase (0–1 driver) |
 | `setDriverTelemetry({visible?, driverId?})` | `POST /overlay/driver-telemetry` | Toggle driver telemetry (0–1 driver) |
+| `directorCommand(key)` | `POST /director-command` | Body `{key}`, single char; relay taps that PS5 key (focus position / camera). 200 `{ok,key}`, 400 bad key, 503 `"serial not connected"` |
 | `wsUrl()` | — | WebSocket URL = base + `/overlay` |
 
 ## Key code patterns
 
 - **WebSocket hook**: `useOverlayWS()` in `src/hooks/useOverlayWS.ts` — shared hook, auto-reconnects 3s, `unmountedRef` pattern.
 - **localStorage**: Driver photos at `gt7:driver_photos`. Use `loadDriverPhotos()` / `saveDriverPhotos()` / `clearDriverPhotos()` from `lib/utils.ts`. `STShowcase` re-reads on every mount (re-mounts when visibility toggles). Cleared on session delete.
-- **Optimistic UI**: `OverlayControls` applies local state immediately; server-sent WS state overrides on next tick.
+- **Optimistic UI**: `useOverlayPanels` (`src/components/control/useOverlayPanels.ts`) applies local panel state once the REST call succeeds; server-sent WS state syncs back on the next tick. Internal `post()` resolves to the error string or `null` (also sets `error`). Besides the `toggle*` / `set*Driver` methods it has one-call show/hide methods returning that promise (used by the director page): `setStandingsVisible`, `setStandingsColumn(column)` (also used by the Overlays tab; the WS sync effect compares `standings.column`), `setTrackMapVisible`, `showShowcase(id)`/`hideShowcase`, `showDriverTelemetry(id)`/`hideDriverTelemetry` (hide keeps the driver), `showSector(ids)`/`hideSector`, `showCarTelemetry(ids)`/`hideCarTelemetry`, `showFuelCompare(ids)`/`hideFuelCompare` (compare hides also clear `driverIds`).
 - **TypeScript strict**: `noUnusedLocals` and `noUnusedParameters` in `tsconfig.app.json` — unused variables/imports block `npm run build`.
 - **`tsconfig.json`**: project references pattern — root `tsconfig.json` uses `"references"` to `tsconfig.app.json` and `tsconfig.node.json`. Run `tsc -b` (build mode), not `tsc --project tsconfig.app.json`.
 
@@ -99,10 +105,11 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | `RosterEntry` | `id: number`, `name: string`, `country: string` (ISO alpha-2) |
 | `Session` | `id`, `roster`, `status`, `mode`, `createdAt` |
 | `DriverTelemetry` | Raw GT7 data: `lapCount`, `speed` (m/s), `EngineRPM`, `minAlertRPM`, `maxAlertRPM`, `gears`, `currentGear`, `suggestedGear`, `throttle` (0–255), `brake` (0–255), `fuelLevel` (L), `fuelCapacity` (L), `tyreTemp` [FL,FR,RL,RR] (°C), `carCategory`, `carCode`, `bestLaptime` (ms), `lastLaptime` (ms), `currentLap` (ms), `RaceStartPosition`, `steeringAngle?` (optional, degrees) |
-| `DerivedData` | Server-computed: `rank`, `gapToLeader`, `gapToAhead`, `arcFraction`, `pitted`, `currentSector` (0-indexed), `sectors[]` (ms, 0 = incomplete), `sectorStatus[]`, `bestLapSectors[]` |
+| `DerivedData` | Server-computed: `rank`, `gapToLeader`, `gapToAhead`, `arcFraction`, `pitted`, `pitStops` (pit entries this session), `topSpeed?` (m/s, session max, 0 until seen; optional for older relays), `currentSector` (0-indexed), `sectors[]` (ms, 0 = incomplete), `sectorStatus[]`, `bestLapSectors[]` |
 | `DriverState` | `id`, `connected`, `lastSeen`, `telemetry: DriverTelemetry`, `derived: DerivedData` |
 | `RaceState` | `mode`, `trackId`, `sectorCount`, `lap`, `totalLaps`, `dayProgression`, `order: number[]` (driver IDs by position) |
-| `OverlayState` | Panel visibility: `standings`, `sector`, `carTelemetry`, `driverShowcase`, `driverTelemetry` (each with `visible` + optional driver IDs) |
+| `OverlayState` | Panel visibility: `standings`, `sector`, `carTelemetry`, `driverShowcase`, `driverTelemetry` (each with `visible` + optional driver IDs). `standings` also has `source?: StandingsSource` and `column?: StandingsColumn` — missing → `DEFAULT_STANDINGS_SOURCE` (`"game"`) / `DEFAULT_STANDINGS_COLUMN` (`"gap"`) |
+| `StandingsColumn` | `'gap' \| 'fuel' \| 'topSpeed' \| 'bestLap' \| 'pitStops'`; `DEFAULT_STANDINGS_COLUMN = 'gap'` |
 | `OverlayData` | Aggregated: `session`, `roster`, `raceState`, `drivers: Record<number, DriverState>`, `focusedId` (leader), `overlayState` |
 
 ## Utilities (`src/lib/utils.ts`)
@@ -110,7 +117,8 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | Function | In → Out | Notes |
 |----------|----------|-------|
 | `fmtLapMs(ms)` | ms → `"M:SS.mmm"` | `"—:—.—"` for invalid |
-| `fmtSectorMs(ms)` | ms → `"SS.mmm"` | `"—"` for invalid |
+| `formatLap(s)` | seconds → `"M:SS.mmm"` | minutes grow past 59; negative → `"OUTLAP"` |
+| `fmtSectorMs(ms)` | ms → `"SS.mmm"` (`"M:SS.mmm"` ≥ 60s) | `"—"` for invalid |
 | `msToKmh(mps)` | m/s → km/h | × 3.6 |
 | `bytePct(v)` | 0–255 → 0–100 | Throttle/brake |
 | `tireTempColor(c)` | °C → OKLCH | 5-threshold: blue <65, cyan 65–84, green 85–104, amber 105–119, red ≥120 |
@@ -179,29 +187,96 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 
 - **Gap throttling**: `STStandings` snapshots `gapToAhead` once per second in race mode. Resets timer on mode switch.
 - **Gap hiding**: Non-leader with `gapToLeader === 0` AND live `gapToAhead === 0` → `"—"` (not `+0.000`).
+- **Interval debug** (Modern, `?debug` in the URL, e.g. `/overlay/modern?debug`): in race mode with the Interval column, every leaderboard row whose box isn't a time (`+X.XXX`) gets a yellow mono line past its right edge saying why (`modern/intervalDebug.ts`): leader, empty `standingsV2`, driver not in `standingsV2`, no `gapText`, lapped, finished, distance-but-no-time gap, unknown car ahead, disconnected; then the raw relay row (`gapText`, `gapSeconds`, `gapMetres`, `position`) and live `derived` gaps. Relay numbers come from `StandingRow.relay` (the snapshot's `standingsV2` row, not compared in `sameStandings`), so they match the shown row. Without the flag nothing renders.
+- **Battle gap** (Modern `Battle.tsx`): uses the same relay numbers as the leaderboard Interval (`standingsV2`), not `derived.gapToLeader`. Adjacent drivers → the car behind's `gapText` as-is (`"+1 Lap"` included); further apart → sum of the `gapSeconds` (`StandingRow.gapSeconds`, the interval to the car ahead) of every row between them, `+X.XXX`; `"--"` if any is missing.
+- **Unknown drivers** (game standings source): the relay seats drivers at their game-reported positions and sends `standingsV2` rows with `driverId: null` for positions no connected driver claims, padded to the game's car count. `useStandings` turns those into dimmed "Unknown driver" rows; the overlay does not invent them itself.
+- **Leaderboard column** (Modern only — stencil `STStandings` has its own right-hand text and ignores `column`): in **race** mode the box beside each name shows `overlayState.standings.column` (missing, e.g. older relays → `"gap"`); in qualifying/practice it always shows best lap, exactly as before. Text comes from the pure `formatDetail(column, row)` in `modern/standingsDetail.ts`:
+
+  | Column | Text | No value |
+  |--------|------|----------|
+  | `gap` (labelled **Interval**) | leader `"--"`, others the relay's `gapText` | `"--"` |
+  | `fuel` | `fuelLevel.toFixed(1)` + `L` (`"23.4 L"`) | `"--"` (no telemetry or `fuelCapacity` 0) |
+  | `topSpeed` | `Math.round(msToKmh(derived.topSpeed))` + `km/h` | `"--"` (0 / missing) |
+  | `bestLap` | `formatLap(ms / 1000)` (session best, else `telemetry.bestLaptime`) | `"--"` |
+  | `pitStops` | `"0 PIT"`, `"1 PIT"`, `"2 PITS"` (`PITS` when > 1) | — |
+
+  Non-gap columns show the leader's own value (not `"--"`). Unknown-driver rows keep `"---"` (`UNKNOWN_GAP_TEXT`). The pit timer still overlays the box and takes priority. Values refresh with the 1 Hz standings snapshot: `StandingRow` (`useStandings.ts`) carries `fuelLevel` (null without telemetry), `fuelCapacity`, `topSpeed`, `pitStops`, compared in `sameStandings`. The unit is `LeaderboardEntry.unit?`, rendered in a smaller span (`leaderboardStyles.gapUnit`, 15px, 4px left margin) inside the detail span; gap mode never sets a unit, so its DOM is unchanged. `unit` is part of `sameEntries`. Relay side: `derived.topSpeed` resets on new session, actual mode change, track change and driver removal (not on a backwards `lapCount`).
+
+  Header (Modern): the race title box sits alone on top; below it a session row as wide as the leaderboard — a red session box spanning the driver boxes (text centred; label `LAP`/`FINAL LAP`/`FINISH`/mode, then `N of M` in race) and, over the value boxes (160px), a column title box at the values' text size (21px) (`columnTitle(isRace, column)` in `standingsDetail.ts`: `INTERVAL`, `FUEL`, `TOP SPEED`, `BEST LAP`, `PITS`; always `BEST LAP` outside a race). When the title text changes it wipes over like the value boxes (`WipeSwapText.tsx`, same variants as the pit timer wipe).
+
+  Controls: the Overlays tab Standings card has a **Column** `SegmentedControl` under Data source (labels from `STANDINGS_COLUMNS`, laid out 3 + 2 via a `className` grid override); outside race mode (`isRace` = `wsState.raceState.mode === "race"`) it is disabled with a "Race mode only" note. The director page has a switch next to the Standings toggle (see "Director page").
 - **Sector freeze**: `STCurrentSector` freezes times for 5s after driver B crosses a sector line. A = higher-standing driver, B = lower. Delta = B − A, green if B faster, red if slower.
 - **Gear shift indicator**: Gold up-arrow pulses when `suggestedGear > currentGear` AND RPM > `minAlertRPM`. Gear `0` displays as `"N"`.
 - **Steering angle**: Optional `steeringAngle` field. When absent, `STDriverTelemetry` shows centred neutral. Raw ±90° normalized to 0–100% L/R track.
-- **Country picker**: Filters 173 countries by name/code via `onMouseDown` (prevents blur races), caps results at 40.
-- **Car picker**: Same pattern as country picker, 565 cars.
-- **keyboard shortcuts enabled**: on the control page, when not in an input/select/textarea. `Alt+1`–`5` toggle overlay panels.
+- **Country picker** (`CountryField`): Filters 173 countries by name/code, picks via `onMouseDown` (prevents blur races), arrow-key/Enter selection, caps results at 40.
+- **keyboard shortcuts enabled**: on the control page, when not in an input/select/textarea or an open dialog. `Alt+1`–`7` toggle overlay panels (`PANEL_SHORTCUTS` in `useKeyboardShortcuts.ts`; see `DESIGN.md`). Not on the director page, which only listens for `Esc` (cancel pending pick / close fuel compare; same input/dialog guards).
 - **Speed**: Raw `speed` is m/s — convert with `msToKmh()` (× 3.6) for display.
 - **Throttle/brake**: Raw values 0–255 — convert with `bytePct()` for 0–100% display.
+
+## Results pages (`/result/qualifying`, `/result/race`)
+
+Full-screen classification on a transparent 2560×1440 canvas (`modern/results/`), built from the Modern leaderboard: same Montserrat, dark `DARK_FILL` boxes, `ACCENT_RED` title / P1 cell / P1 gap box, slanted position cell + slash, flag, and the Modern variants from `animations.ts` (`lapBoxWipe`, slide-from-behind, `leaderboardRowWipe` with the leaderboard stagger).
+
+- **Data**: qualifying = connected roster drivers with `telemetry.bestLaptime > 0`, fastest first, gap `"POLE"` / `+X.XXX`. Race = `standingsV2` by position (unknown rows skipped, never re-sorted by time), time `totalTime` (seconds), gap `"WINNER"` / `+N LAP(S)` when `lapsDown > 0` / `+X.XXX` / `"--"`.
+- **Paging** (`paging.ts`): max 14 drivers per page, two columns of 7; the left column fills to 7 before the right. A page with ≤ 7 drivers is one centred column. Pages cycle every 12s (`?seconds=N` overrides, `?page=N` pins one); the page box (`PAGE 1 / 2`, only with > 1 page) changes via `WipeSwapText`, and a page change plays the leaderboard exit then the next page's entrance (`AnimatePresence mode="wait"`).
+- **Stinger hold**: nothing animates for 1560ms after the page mounts (`DEFAULT_START_DELAY_MS`, `?delay=<ms>` overrides, `?delay=0` disables), so the entrance plays after the OBS stinger transition. Only the first entrance waits; page changes don't.
+- The board area has a fixed height (header + 7 rows), so the header never moves between pages.
+- `RACE_NAME` (series title, top box) is shared with the Modern header (`modern/styles.ts`).
+
+## Director page (`/control/director`)
+
+Live, clickable mirror of `/overlay/modern` for the race director; drives the PS5 camera via `api.directorCommand` and overlay panels via `useOverlayPanels`. Control chrome is Tailwind + DESIGN.md primitives; no new Modern styling.
+
+- **Scaled mirror** (`ScaledMirror`): 2560×1440 `.overlay-root` with `<Modern>` under `transform: scale(s)`, origin `0 0`, `s = min(boxW/2560, boxH/1440)` (ResizeObserver + resize), centred and letterboxed. Controls render in a **non-scaled** control layer over the same box (`pointer-events-none`; each control opts back in with `pointer-events-auto`) so text stays readable and leaderboard clicks fall through to Modern. Position controls at canvas coords × `useMirrorScale()`.
+- **Director state** (`DirectorProvider`, `useDirector()`, `useFocusedDriverId()` — re-renders only on focus change): `focusedDriverId`, `camera`, `pick` (`none`, `sector`/`battle` `{driverB}`, or `fuel` `{anchorId, ids}`), `notice` (transient error/info toast, auto-clears after 3s). Memory only; resets on reload.
+- **Key mapping** (`director/constants.ts`, single source): cameras `replay g`, `cockpit h`, `hood j`, `bumper k`, `chase l` (bar order Replay, Hood, Cockpit, Bumper, Chase). `positionKey(pos)` by displayed leaderboard position (row index + 1, honours standings source — not `getDriverPosition`): P1–P9 `"1"`–`"9"`, P10 `"0"`, P11–P16 `q w e r t y`, P17+ → `null` (no change, info notice "No camera key for P17").
+- **Leaderboard click** (`useDirectorActions`): no pick pending → set focus + send position key. Plain click while a pick is pending → pick machine (no camera/focus change). **Shift+click** always focuses. Unknown-driver rows aren't clickable. Failed commands keep local state and post an error notice.
+- **Camera ↔ driver telemetry**: Hood/Cockpit → `showDriverTelemetry(focusedDriverId)` and retargets on focus change; picking Replay/Bumper/Chase → `hideDriverTelemetry()`. No focus → keys still sent, telemetry not shown. Requests are serialised.
+- **Panel grid** (`usePickMachine`, `PanelGrid`): Fuel compare, Driver showcase, Sector compare, Battle (`carTelemetry`). "On air" always comes from the server `overlayState`.
+  - Showcase: open → focused driver; follows focus while on air. Disabled with no focus.
+  - Fuel compare: open → focused driver alone (the anchor) + fuel pick. Plain clicks add/remove drivers (max 3); a 4th replaces the oldest non-anchor; the anchor is never removed. Close/Esc → hide + clear `driverIds`.
+  - Sector / Battle: click → focused driver is B, waiting for A; next plain click (≠ B) shows `[A, B]`. Button again / Esc cancels; on air, click hides + clears `driverIds`.
+  - Sector, Battle, Fuel are mutually exclusive: while one is on air or picking, the other two are disabled with a hint. `PickPrompt` (under the camera bar) shows the pending pick + Esc hint.
+- **Standings / Track map**: `PanelToggleBox` (ToggleSwitch) pinned just above each panel's top-left canvas corner, visible whether the panel is shown or not. Its `after` prop puts extra controls in the same 28px strip, right of the box.
+- **Standings column switch** (`StandingsColumnSwitch`, Standings box's `after`): rendered only in race mode, shows the server's `standings.column`, calls `panels.setStandingsColumn` (error → notice). Compact `SegmentedControl` with the shared `STANDINGS_COLUMNS` labels when the mirror is ≥ 1240px wide (`SEGMENTED_MIN_MIRROR_WIDTH`, so it clears the CameraBar), else a native `<select>` of the same options.
+- **Sync**: the mirror always renders the server's `overlayState` (`/control` toggles show up). Server hiding fuel compare ends the fuel pick; server changing fuel drivers while idle is adopted; any exclusive panel going on air ends a pending sector/battle pick. REST calls in the pick machine run through one serial queue.
+- **Modern opt-in props**: `Modern` → `Leaderboard` take optional `onLeaderboardRowClick(driverId, position, e)` (→ `onRowClick`) and `highlightedDriverId`. Absent → overlay renders exactly as before (no cursor, handler, highlight). `onLeaderboardRowClick` must be referentially stable — `Leaderboard` is `memo`'d with `sameEntries`, which compares both props (`useDirectorActions` uses a latest-value ref). Add any new Leaderboard prop to `sameEntries` too.
 
 ## Directory map
 
 ```
 src/
   main.tsx               → entry point
-  App.tsx                → BrowserRouter with 3 routes
+  App.tsx                → BrowserRouter routes
   index.css              → Tailwind import, font config, overlay keyframes
-  pages/ControlPage.tsx  → race director dashboard (Tailwind)
+  pages/ControlPage.tsx  → race director dashboard (Tailwind, DESIGN.md)
+  pages/DirectorPage.tsx → /control/director: ScaledMirror + director controls
   pages/OverlayPage.tsx  → OBS overlay (inline styles)
   hooks/useOverlayWS.ts  → shared WebSocket hook
-  components/control/
-    SearchablePicker.tsx → generic searchable dropdown (used by CountryPicker, CarPicker)
-    CountryPicker.tsx    → country selector (wraps SearchablePicker<Country>)
-    CarPicker.tsx        → car selector (wraps SearchablePicker<Car>)
+  components/control/    → control page views (see DESIGN.md)
+    ui/                  → design-system primitives (GlassCard, Button, Modal, …)
+    AppTopBar.tsx        → top bar (setup / session), nav tabs, mode actions
+    OverlaysPage.tsx     → panel cards (PanelCard, SlotCard); Standings card has Data source + Column (race only)
+    standingsColumns.ts  → STANDINGS_COLUMNS labels (shared by Overlays tab + director)
+    DriverPicker.tsx     → drawer for assigning a driver to a panel slot
+    DriversPage.tsx      → roster (RosterCard, RosterRow) + NewDriver form
+    SessionPage.tsx      → mode, track, shortcuts, metadata + delete session
+    SetupPage.tsx        → no-session setup: track + NewDriver + draft roster + create
+    CountryField.tsx     → searchable country picker
+    useOverlayPanels.ts  → overlay panel state + REST toggles
+    useKeyboardShortcuts.ts → Alt+1–7 panel toggles (PANEL_SHORTCUTS)
+    useModeChange.tsx    → confirmed session-mode switching
+    director/            → director page (see "Director page")
+      constants.ts         → CameraView, CAMERA_KEY/ORDER/LABEL, TELEMETRY_CAMERAS, positionKey()
+      DirectorContext.tsx  → DirectorProvider, useDirector(), useFocusedDriverId(), PickState
+      ScaledMirror.tsx     → scaled, letterboxed Modern + non-scaled control layer, useMirrorScale()
+      useDirectorActions.ts → leaderboard clicks, camera keys, driver telemetry linkage
+      usePickMachine.ts    → panel grid tiles, picks, mutual exclusion, Esc, server sync
+      CameraBar.tsx        → top-centre camera buttons
+      PanelGrid.tsx        → centre 2×2 panel tiles (on air / picking / disabled hint)
+      PickPrompt.tsx       → pending-pick banner under the camera bar
+      PanelToggleBox.tsx   → standings / track map on-off box at the panel corner (`after` slot)
+      StandingsColumnSwitch.tsx → race-only leaderboard column switch beside the Standings box
   components/overlays/stencil/
     index.tsx            → STStencil shell (SWITCH-based panel visibility)
     STStandings.tsx      → top-left, 400px, lap counter + driver order
@@ -222,13 +297,24 @@ src/
     STPanelHeader.tsx    → shared panel header (accent bar + title + status)
     Badge.tsx            → shared clip-pathed pill badge
     tokens.ts            → ST colors, FONT, clips, stripes, sectorColor()
+  components/overlays/modern/  → Modern overlay (2560×1440, inline styles; not fully mapped here)
+    index.tsx            → Modern shell; builds leaderboard entries (race column / best lap)
+    Leaderboard.tsx      → leaderboard rows (`LeaderboardEntry`, memo'd with `sameEntries`)
+    standingsDetail.ts   → formatDetail(): race-mode box text + unit per standings column; columnTitle(): header label
+    WipeSwapText.tsx     → right-aligned text that wipes to its new value (leaderboard column title)
+    styles.ts            → Modern style objects (incl. leaderboard `gapUnit`), RACE_NAME, shared fills
+    results/             → /result/* pages (see "Results pages")
+      ResultsBoard.tsx     → header, paging, columns, rows (Modern wipes)
+      QualifyingResults.tsx / RaceResults.tsx → data → ResultRow[]
+      paging.ts            → paginate() (14/page), splitColumns() (7 per column, ≤7 → one)
+      styles.ts            → results box sizes, position cell/slash, gap box
   hooks/
     useOverlayWS.ts     → shared WebSocket hook
     useClickOutside.ts  → click-outside-to-close helper
     useGearInfo.ts      → gear shift indicator logic
     useRPMInfo.ts       → RPM calculations (pct of max + alert range)
   lib/
-    api.ts               → REST client + wsUrl()
+    api.ts               → REST client (+ directorCommand) + wsUrl()
     utils.ts             → formatters, converters, roster/position/photos helpers
     carList.ts           → 565 cars static data
     countryList.ts       → 173 countries static data
