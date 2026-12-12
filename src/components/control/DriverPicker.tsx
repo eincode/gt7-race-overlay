@@ -1,77 +1,69 @@
 import { useState } from "react";
+import { driverPhotoUrl } from "../../lib/photos";
 import type { RosterEntry } from "../../types";
+import { ClickableRow, Drawer, Icon, RowList, RowText, SlotTag, StatusIndicator, Tag, Thumb } from "./ui";
 
 type DriverPickerProps = {
   title: string;
   roster: RosterEntry[];
+  /** IDs of drivers whose client is connected to the relay. */
+  connectedIds: ReadonlySet<number>;
+  /** Driver currently assigned to the slot (null/undefined = none). */
+  selectedId?: number | null;
+  /** When set, the "None" row is disabled and shows this instead of "Clear slot" (e.g. "Clear slot B first"). */
+  clearDisabledReason?: string;
   onClose: () => void;
   onSelect?: (driverId: number | null) => void;
 };
 
-function DriverCard({
+function DriverRow({
   driver,
   selected,
+  connected,
   onPick,
 }: {
-  driver: RosterEntry | null;
+  driver: RosterEntry;
   selected: boolean;
+  connected: boolean;
   onPick: () => void;
 }) {
-  const isNone = driver === null;
+  const photo = driverPhotoUrl(driver);
   return (
-    <button
-      type="button"
+    <ClickableRow
+      bleed={false}
+      padding="lg"
+      selected={selected}
       onClick={onPick}
-      className={`flex w-full flex-col rounded-2xl border transition-colors ${
-        selected
-          ? "border-red-600 bg-red-600/14 shadow-[0_0_0_3px_rgba(220,38,38,0.2)]"
-          : "border-white/8 bg-[#212125]"
-      }`}
+      trailing={
+        <span className="flex shrink-0 items-center gap-3">
+          <StatusIndicator status={connected ? "online" : "offline"} />
+          {selected && <Tag tone="primary">SELECTED</Tag>}
+        </span>
+      }
     >
-      <span className="flex items-center justify-between px-3 pt-[10px] pb-2">
-        <span className="flex h-[30px] w-[30px] items-center justify-center rounded-lg bg-white/7 font-jetbrains text-xs font-bold text-zinc-400">
-          {isNone ? "—" : driver.id}
-        </span>
-        <span
-          className={`font-jetbrains text-[10px] font-bold tracking-[0.14em] ${
-            selected ? "text-red-400" : "text-[#5c5c64]"
-          }`}
-        >
-          {isNone ? "SELECTED" : "OFFLINE"}
-        </span>
-      </span>
-      <span
-        className={`mx-3 flex h-[150px] items-center justify-center overflow-hidden rounded-[10px] border bg-[repeating-linear-gradient(135deg,#1d1d21_0px,#1d1d21_7px,#24242a_7px,#24242a_14px)] ${
-          isNone ? "border-dashed border-[#45454d]" : "border-white/8"
-        }`}
-      >
-        <span className="text-center font-jetbrains text-[9px] leading-[1.5] tracking-[0.12em] whitespace-pre-line text-[#5c5c64]">
-          {isNone ? "NO\nDRIVER" : "DRIVER\nPHOTO"}
-        </span>
-      </span>
-      <span className="flex flex-col gap-1 px-3 pt-3 pb-[14px] text-left">
-        <span
-          className={`font-oswald text-2xl font-semibold leading-[1.05] tracking-[0.04em] ${
-            isNone ? "text-white" : "text-zinc-200"
-          }`}
-        >
-          {isNone ? "NONE" : driver.name}
-        </span>
-        <span className="font-jetbrains text-[10px] tracking-[0.16em] text-zinc-500">
-          {isNone ? "CLEAR SLOT" : driver.country}
-        </span>
-      </span>
-    </button>
+      <SlotTag className="w-4 text-center">{driver.id}</SlotTag>
+      <Thumb size="md" tone={connected ? "default" : "empty"}>
+        {photo ? (
+          <img src={photo} alt={`${driver.name} portrait`} className="h-full w-full object-cover object-top" />
+        ) : (
+          <Icon name="person" size={18} />
+        )}
+      </Thumb>
+      <RowText title={driver.name} subtitle={driver.country.toUpperCase()} muted={!connected} />
+    </ClickableRow>
   );
 }
 
 export function DriverPicker({
   title,
   roster,
+  connectedIds,
+  selectedId: initialSelectedId = null,
+  clearDisabledReason,
   onClose,
   onSelect,
 }: DriverPickerProps) {
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(initialSelectedId);
 
   const pick = (id: number | null) => {
     setSelectedId(id);
@@ -79,37 +71,31 @@ export function DriverPicker({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end">
-      <div
-        className="absolute inset-0 bg-black/62"
-        onClick={onClose}
-      />
-      <div className="relative max-h-[78vh] overflow-y-auto rounded-t-[22px] border-t border-white/12 bg-[#1c1c1f] px-6 pt-5 pb-7 animate-[sheetUp_0.22s_ease-out]">
-        <div className="mb-[18px] flex items-center gap-4">
-          <span className="h-[30px] w-1 rounded-sm bg-red-600" />
-          <span className="flex-1 font-oswald text-[21px] tracking-[0.08em] text-zinc-100">
-            {title}
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-[52px] w-[52px] rounded-[13px] bg-[#2b2b30] text-[22px] leading-none text-zinc-400"
-          >
-            ×
-          </button>
-        </div>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(208px,1fr))] gap-[14px]">
-          <DriverCard driver={null} selected={selectedId === null} onPick={() => pick(null)} />
-          {roster.map((driver) => (
-            <DriverCard
-              key={driver.id}
-              driver={driver}
-              selected={selectedId === driver.id}
-              onPick={() => pick(driver.id)}
-            />
-          ))}
-        </div>
-      </div>
-    </div>
+    <Drawer open onClose={onClose} title={title} subtitle="Select a driver">
+      <RowList>
+        <ClickableRow
+          bleed={false}
+          padding="lg"
+          selected={selectedId === null}
+          disabled={clearDisabledReason != null}
+          onClick={() => pick(null)}
+          trailing={selectedId === null ? <Tag tone="primary">SELECTED</Tag> : undefined}
+        >
+          <Thumb size="md">
+            <Icon name="block" size={18} className="text-primary-text" />
+          </Thumb>
+          <RowText title="None" description={clearDisabledReason ?? "Clear slot"} />
+        </ClickableRow>
+        {roster.map((driver) => (
+          <DriverRow
+            key={driver.id}
+            driver={driver}
+            selected={selectedId === driver.id}
+            connected={connectedIds.has(driver.id)}
+            onPick={() => pick(driver.id)}
+          />
+        ))}
+      </RowList>
+    </Drawer>
   );
 }

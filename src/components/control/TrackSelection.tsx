@@ -2,58 +2,66 @@ import type { Track } from "../../types";
 import { InfoCard } from "./InfoCard";
 import { TrackMap } from "./TrackMap";
 import { trackSpec } from "./TrackSelector";
+import { ClickableRow, Icon, RowText, Thumb } from "./ui";
 
+/**
+ * Track card (Session and Setup pages). One full-width clickable row: an
+ * empty map placeholder with "Select", or the chosen layout's outline,
+ * country, name, layout and length with "Change".
+ */
 export function TrackSelection({
   track,
+  busy = false,
   onOpen,
+  title = "Track",
+  thumbSize = "2xl",
+  className,
 }: {
   track: Track | null;
+  busy?: boolean;
   onOpen: () => void;
+  /** Card title (Setup shows "1. Track"). */
+  title?: string;
+  /** Track-outline thumb size when a track is set: 2xl = 80px (Session), xl = 64px (Setup). */
+  thumbSize?: "xl" | "2xl";
+  className?: string;
 }) {
+  const action = busy ? "Changing…" : track ? "Change" : "Select";
+
   return (
-    <InfoCard title="TRACK">
-      <button
-        type="button"
+    <InfoCard title={title} className={className}>
+      <ClickableRow
+        padding="sm"
+        action={action}
         onClick={onOpen}
-        className="flex w-full items-center gap-4 rounded-[14px] border border-white/11 bg-[#232326] p-[14px]"
+        disabled={busy}
+        aria-busy={busy || undefined}
+        aria-label={track ? `Change track (${track.name}, ${track.layoutName})` : "Select a track"}
+        className="disabled:cursor-wait"
       >
-        <span
-          className={`flex h-[104px] w-[104px] shrink-0 items-center justify-center overflow-hidden rounded-[11px] border border-white/9 p-1 ${track ? "bg-[#141416]" : "bg-[repeating-linear-gradient(135deg,#202024_0px,#202024_6px,#26262b_6px,#26262b_12px)]"}`}
-        >
-          {track ? (
-            <TrackMap trackId={track.id} className="h-full w-full p-1" />
-          ) : (
-            <span className="flex h-full w-full items-center justify-center font-jetbrains text-[9px] leading-[1.6] tracking-[0.14em] whitespace-pre-line text-[#5c5c64]">
-              TRACK MAP
-            </span>
-          )}
-        </span>
-        <span className="flex min-w-0 flex-1 flex-col gap-2 py-1 text-left">
+        <span className="flex min-w-0 items-center gap-4">
           {track ? (
             <>
-              <span className="font-jetbrains text-[10px] font-bold tracking-[0.16em] text-zinc-500 uppercase">
-                {track.country}
-              </span>
-              <span className="font-oswald text-[27px] font-semibold leading-[1.05] tracking-[0.04em] text-zinc-100">
-                {track.name}
-              </span>
-              <span className="font-jetbrains text-xs font-bold tracking-[0.12em] text-red-400 uppercase">
-                {track.layoutName}
-              </span>
-              <span className="font-jetbrains text-xs tracking-[0.08em] text-[#8b8b93]">
-                {trackSpec(track)}
-              </span>
+              <Thumb size={thumbSize} tone="canvas">
+                <TrackMap trackId={track.id} strokeWidth={1.75} showStart={false} className="h-full w-full" />
+              </Thumb>
+              <RowText
+                eyebrow={track.country}
+                title={<span className="whitespace-normal">{track.name}</span>}
+                accent={track.layoutName}
+                meta={trackSpec(track)}
+              />
             </>
           ) : (
-            <span className="font-oswald text-[21px] font-semibold tracking-[0.06em] text-zinc-500">
-              SELECT A TRACK
-            </span>
+            <>
+              <Thumb size="lg" tone="empty">
+                <Icon name="map" size={24} />
+              </Thumb>
+              <RowText muted title="No track selected" description="Choose a circuit and layout" />
+            </>
           )}
         </span>
-        <span className="shrink-0 self-center rounded-[10px] bg-white/6 px-[15px] py-3 font-jetbrains text-[11px] font-bold tracking-[0.14em] text-zinc-400">
-          CHANGE
-        </span>
-      </button>
+      </ClickableRow>
     </InfoCard>
   );
 }

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { api } from "../../lib/api";
-import { saveDriverPhotos } from "../../lib/utils";
+import { uploadSessionPhotos } from "../../lib/photos";
 import type { RosterEntry, Session, Track } from "../../types";
 import { NewDriver } from "./NewDriver";
 import { RosterCard } from "./RosterCard";
 import { TrackSelection } from "./TrackSelection";
 import { TrackSelector } from "./TrackSelector";
+import { Button, Grid, Icon, PageContainer, PageTitle, cx } from "./ui";
 
 export function SetupPage({
   driverCount,
@@ -41,17 +42,18 @@ export function SetupPage({
         country: d.country,
         psnId: d.psnId ?? "",
       }));
-      const res = await api.createSession(sessionRoster, "practice", track.id);
+      await api.createSession(sessionRoster, "practice", track.id);
 
-      // Persist photos locally — server doesn't accept them.
+      // Upload photos to the relay so every overlay browser (OBS) gets them.
       // Keyed by the same IDs assigned above (i + 1).
       const photos: Record<number, string> = {};
       roster.forEach((d, i) => {
         if (d.photoBase64) photos[i + 1] = d.photoBase64;
       });
-      saveDriverPhotos(photos);
+      await uploadSessionPhotos(photos);
+      const { session } = await api.getSession();
 
-      onCreated(res.session);
+      onCreated(session);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -59,51 +61,68 @@ export function SetupPage({
     }
   };
 
+  const canCreate = driverCount > 0 && !!track && !busy;
+
   return (
-    <>
-      <header className="flex flex-wrap items-center gap-3 border-b border-white/7 bg-[#171719] px-6 py-5">
-        <div className="flex min-w-[220px] flex-1 flex-col gap-[3px]">
-          <h1 className="font-oswald text-[26px] font-semibold tracking-[0.12em] text-zinc-50">
-            NEW SESSION
-          </h1>
-          <p className="font-jetbrains text-[11px] tracking-[0.12em] text-zinc-500">
-            NO ACTIVE SESSION · localhost:3000
-          </p>
-        </div>
-        <div className="flex items-center gap-[14px] rounded-[11px] border border-white/8 bg-[#232326] px-[18px] py-[11px]">
-          <span className="font-jetbrains text-[10px] tracking-[0.16em] text-zinc-500">
-            DRIVERS
-          </span>
-          <span className="font-oswald text-[17px] font-semibold tracking-[0.1em] text-zinc-100">
-            {driverCount}
-          </span>
-          <span className="h-[18px] w-px bg-white/12" />
-          <span className="font-jetbrains text-[10px] tracking-[0.16em] text-zinc-500">
-            TRACK
-          </span>
-          <span className="font-oswald text-[17px] font-semibold tracking-[0.1em] text-zinc-100 max-w-[320px] truncate">
-            {track ? `${track.name} · ${track.layoutName}`.toUpperCase() : "—"}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={createSession}
-          disabled={driverCount === 0 || !track || busy}
-          className="h-[54px] rounded-xl bg-red-600 px-[26px] font-oswald text-[17px] font-semibold tracking-[0.12em] text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+    <PageContainer>
+      <PageTitle
+        right={
+          <>
+            <div className="inline-flex items-center gap-2.5 text-on-surface-muted">
+              <span
+                className={cx(
+                  "font-body text-label-md tabular-nums",
+                  driverCount > 0 && "text-on-surface",
+                )}
+              >
+                {driverCount} {driverCount === 1 ? "driver" : "drivers"}
+              </span>
+              <span aria-hidden="true">·</span>
+              <span
+                className={cx(
+                  "max-w-[320px] truncate font-body text-label-md",
+                  track && "text-on-surface",
+                )}
+              >
+                {track ? `${track.name} · ${track.layoutName}` : "No track"}
+              </span>
+            </div>
+            <Button variant="primary" onClick={createSession} disabled={!canCreate}>
+              {busy ? "Creating…" : "Create session →"}
+            </Button>
+          </>
+        }
+      >
+        New session
+      </PageTitle>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-ui border border-destructive/30 bg-destructive/[0.08] px-4 py-3"
         >
-          {busy ? "CREATING…" : "CREATE SESSION →"}
-        </button>
-      </header>
-      <main className="grid flex-1 content-start gap-4 p-6 pb-10 grid-cols-[repeat(auto-fit,minmax(400px,1fr))]">
-        {error && (
-          <p className="col-span-full font-jetbrains text-xs tracking-[0.12em] text-red-400">
-            FAILED TO CREATE SESSION — {error}
+          <Icon name="close" size={16} className="mt-0.5 shrink-0 text-destructive" />
+          <p className="font-body text-body-sm text-on-surface">
+            <span className="text-destructive">Couldn't create the session.</span>{" "}
+            <span className="text-on-surface-muted">{error}</span>
           </p>
-        )}
-        <TrackSelection track={track} onOpen={() => setShowSelector(true)} />
-        <NewDriver onAdd={onAddDriver} />
-        <RosterCard roster={roster} onRemove={onRemove} />
-      </main>
+        </div>
+      )}
+
+      <Grid>
+        {/* Left column: 1. Track, then 2. Add driver (stretches to the roster's height). */}
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          <TrackSelection
+            title="1. Track"
+            track={track}
+            thumbSize="xl"
+            onOpen={() => setShowSelector(true)}
+          />
+          <NewDriver title="2. Add driver" onAdd={onAddDriver} className="flex-1" />
+        </div>
+        {/* Right column: the roster card fills the row height (grid items stretch). */}
+        <RosterCard roster={roster} onRemove={onRemove} className="lg:col-span-7" />
+      </Grid>
 
       {showSelector && (
         <TrackSelector
@@ -115,6 +134,6 @@ export function SetupPage({
           }}
         />
       )}
-    </>
+    </PageContainer>
   );
 }

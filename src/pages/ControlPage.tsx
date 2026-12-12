@@ -1,47 +1,66 @@
-import { useCallback, useEffect, useState } from "react";
-import { api } from "../../lib/api";
-import { loadDriverPhotos, saveDriverPhotos } from "../../lib/utils";
-import { useOverlayWS } from "../../hooks/useOverlayWS";
-import { DEFAULT_STANDINGS_SOURCE, type RosterEntry, type Session } from "../../types";
-import { DriverPicker } from "./DriverPicker";
-import { DriversPage } from "./DriversPage";
-import { Header } from "./Header";
-import { buildPanels, OverlaysPage, PANEL_TITLES } from "./OverlaysPage";
-import type { PanelKey } from "./PanelCard";
-import { SessionPage } from "./SessionPage";
-import { SetupPage } from "./SetupPage";
-import type { NavKey } from "./Sidebar";
-import { Sidebar } from "./Sidebar";
-import { useOverlayPanels } from "./useOverlayPanels";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api } from "../lib/api";
+import { rosterPhotos, uploadDriverPhoto } from "../lib/photos";
+import { useOverlayWS } from "../hooks/useOverlayWS";
+import {
+  DEFAULT_STANDINGS_COLUMN,
+  DEFAULT_STANDINGS_SOURCE,
+  type RosterEntry,
+  type Session,
+} from "../types";
+import { SessionTopBar, SetupTopBar, type NavKey } from "../components/control/AppTopBar";
+import { DriverPicker } from "../components/control/DriverPicker";
+import { DriversPage } from "../components/control/DriversPage";
+import { buildPanels, COMPARE_TAGS, FUEL_COMPARE_TAGS, OverlaysPage, PANEL_TITLES } from "../components/control/OverlaysPage";
+import type { PanelKey } from "../components/control/PanelCard";
+import { SessionPage } from "../components/control/SessionPage";
+import { SetupPage } from "../components/control/SetupPage";
+import { AppBackground, BrandMark, TopBar } from "../components/control/ui";
+import { useKeyboardShortcuts } from "../components/control/useKeyboardShortcuts";
+import { useOverlayPanels } from "../components/control/useOverlayPanels";
+
+const PANEL_KEYS = Object.keys(PANEL_TITLES) as PanelKey[];
 
 type RosterDriver = RosterEntry & { photoBase64: string | null };
 
 type PickerState = { panelKey: PanelKey; tag: string };
 
-export function ControlV2() {
+export function ControlPage() {
   const [activeNav, setActiveNav] = useState<NavKey>("overlays");
   const [session, setSession] = useState<Session | null>(null);
   const [sessionChecked, setSessionChecked] = useState(false);
   const [draftRoster, setDraftRoster] = useState<RosterDriver[]>([]);
   const [picker, setPicker] = useState<PickerState | null>(null);
-  const [photos, setPhotos] = useState(() => loadDriverPhotos());
   const [addError, setAddError] = useState<string | null>(null);
-  const { state: wsState } = useOverlayWS();
+  const { state: wsState, connected, hasState } = useOverlayWS();
+  // Live from the relay's state frames: drivers whose client is connected right now.
+  const connectedIds = useMemo(
+    () =>
+      new Set(
+        Object.values(wsState.drivers)
+          .filter((d) => d.connected)
+          .map((d) => d.id),
+      ),
+    [wsState.drivers],
+  );
   const {
     panels,
     busy,
     error,
     toggleStandings,
     setStandingsSource,
+    setStandingsColumn,
     toggleSector,
     toggleCarTelemetry,
     toggleShowcase,
     toggleDriverTelemetry,
     toggleTrackMap,
+    toggleFuelCompare,
     setSectorDriver,
     setCarTelDriver,
     setShowcaseDriver,
     setDriverTelemetryDriver,
+    setFuelCompareDriver,
   } = useOverlayPanels(wsState.overlayState);
 
   // Load session on mount
@@ -53,10 +72,33 @@ export function ControlV2() {
       .finally(() => setSessionChecked(true));
   }, []);
 
-  // Refresh photos when the session changes
-  useEffect(() => {
-    setPhotos(loadDriverPhotos());
-  }, [session]);
+  const overlayCount = useMemo(
+    () => ({
+      live: PANEL_KEYS.filter((k) => panels[k]?.visible).length,
+      total: PANEL_KEYS.length,
+    }),
+    [panels],
+  );
+
+  const handleModeChanged = useCallback(
+    (mode: Session["mode"]) =>
+      setSession((prev) => (prev ? { ...prev, mode } : null)),
+    [],
+  );
+
+  // The REST session is fetched once on mount; the relay's live mode comes from
+  // the WS state frames (it can change from another client or a relay restart),
+  // so once one has arrived its mode wins — same source as the Column control.
+  const liveMode = hasState ? wsState.raceState.mode : null;
+  const liveSession = useMemo(
+    () =>
+      session && liveMode && session.mode !== liveMode
+        ? { ...session, mode: liveMode }
+        : session,
+    [session, liveMode],
+  );
+
+  const photos = useMemo(() => rosterPhotos(session?.roster ?? []), [session]);
 
   const handleSessionCreated = useCallback((s: Session) => setSession(s), []);
 
@@ -77,9 +119,7 @@ export function ControlV2() {
         const nextId =
           session.roster.reduce((max, r) => Math.max(max, r.id), 0) + 1;
         await api.addDriver({ id: nextId, name, country, psnId });
-        if (photoBase64) {
-          saveDriverPhotos({ ...loadDriverPhotos(), [nextId]: photoBase64 });
-        }
+        if (photoBase64) await uploadDriverPhoto(nextId, photoBase64);
         const r = await api.getSession();
         setSession(r.session);
       } catch (e) {
@@ -104,19 +144,41 @@ export function ControlV2() {
     [session],
   );
 
-  const setDriver = (panelKey: PanelKey, tag: string, id: number | null) => {
+  /** Multi-slot panels: the panel's `driverIds`, its slot tags, and the picked slot's index. */
+  const slotsOf = (panelKey: PanelKey, tag: string) => {
     switch (panelKey) {
       case "sector":
-        setSectorDriver(tag === "A" ? 0 : 1, id);
+        return { ids: panels.sector.driverIds, tags: COMPARE_TAGS, index: COMPARE_TAGS.indexOf(tag) };
+      case "carTelemetry":
+        return { ids: panels.carTelemetry.driverIds, tags: COMPARE_TAGS, index: COMPARE_TAGS.indexOf(tag) };
+      case "fuelCompare":
+        return {
+          ids: panels.fuelCompare?.driverIds ?? [],
+          tags: FUEL_COMPARE_TAGS,
+          index: FUEL_COMPARE_TAGS.indexOf(tag),
+        };
+      default:
+        return null;
+    }
+  };
+
+  const setDriver = (panelKey: PanelKey, tag: string, id: number | null) => {
+    const slot = Math.max(0, slotsOf(panelKey, tag)?.index ?? 0);
+    switch (panelKey) {
+      case "sector":
+        setSectorDriver(slot === 0 ? 0 : 1, id);
         break;
       case "carTelemetry":
-        setCarTelDriver(tag === "A" ? 0 : 1, id);
+        setCarTelDriver(slot === 0 ? 0 : 1, id);
         break;
       case "driverShowcase":
         setShowcaseDriver(id);
         break;
       case "driverTelemetry":
         setDriverTelemetryDriver(id);
+        break;
+      case "fuelCompare":
+        setFuelCompareDriver(slot, id);
         break;
       case "standings":
       case "trackMap":
@@ -144,7 +206,32 @@ export function ControlV2() {
       case "trackMap":
         toggleTrackMap();
         break;
+      case "fuelCompare":
+        toggleFuelCompare();
+        break;
     }
+  };
+
+  useKeyboardShortcuts(session !== null, togglePanel);
+
+  /** Driver currently assigned to the picker's slot, read from the same panel state as the cards. */
+  const assignedDriverId = (panelKey: PanelKey, tag: string): number | null => {
+    const slots = slotsOf(panelKey, tag);
+    if (slots) return slots.index < 0 ? null : (slots.ids[slots.index] ?? null);
+    if (panelKey === "driverShowcase") return panels.driverShowcase.driverId ?? null;
+    if (panelKey === "driverTelemetry") return panels.driverTelemetry.driverId ?? null;
+    return null;
+  };
+
+  /**
+   * Slots clear from the last filled one back (the relay takes no holes), so
+   * a filled slot with a later filled slot can't be cleared yet.
+   */
+  const clearDisabledReason = (panelKey: PanelKey, tag: string): string | undefined => {
+    const slots = slotsOf(panelKey, tag);
+    if (!slots || slots.index < 0) return undefined;
+    const last = slots.ids.length - 1;
+    return slots.index < last ? `Clear slot ${slots.tags[last]} first` : undefined;
   };
 
   const handleSelect = (driverId: number | null) => {
@@ -154,57 +241,61 @@ export function ControlV2() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#121214] font-barlow text-zinc-200">
-      <Sidebar
-        active={activeNav}
-        onNavChange={setActiveNav}
-        setup={!session}
-      />
+    <AppBackground>
+      {!sessionChecked ? (
+        <TopBar left={<BrandMark />} />
+      ) : session && liveSession ? (
+        <>
+          <SessionTopBar
+            session={liveSession}
+            connected={connected}
+            activeNav={activeNav}
+            onNavChange={setActiveNav}
+            overlayCount={overlayCount}
+            onModeChanged={handleModeChanged}
+          />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {!sessionChecked ? null : session ? (
-          <>
-            <Header
-              session={session}
-              onModeChanged={(mode) =>
-                setSession((prev) => (prev ? { ...prev, mode } : null))
-              }
+          {activeNav === "overlays" && (
+            <OverlaysPage
+              panels={buildPanels(panels, session.roster, photos)}
+              busy={busy}
+              error={error}
+              standingsSource={panels.standings.source ?? DEFAULT_STANDINGS_SOURCE}
+              standingsColumn={panels.standings.column ?? DEFAULT_STANDINGS_COLUMN}
+              isRace={wsState.raceState.mode === "race"}
+              onSlotClick={(panelKey, tag) => setPicker({ panelKey, tag })}
+              onToggle={togglePanel}
+              onStandingsSourceChange={setStandingsSource}
+              onStandingsColumnChange={(column) => void setStandingsColumn(column)}
             />
+          )}
 
-            {activeNav === "overlays" && (
-              <OverlaysPage
-                panels={buildPanels(panels, session.roster, photos)}
-                busy={busy}
-                error={error}
-                standingsSource={panels.standings.source ?? DEFAULT_STANDINGS_SOURCE}
-                onSlotClick={(panelKey, tag) => setPicker({ panelKey, tag })}
-                onToggle={togglePanel}
-                onStandingsSourceChange={setStandingsSource}
-              />
-            )}
+          {activeNav === "drivers" && (
+            <DriversPage
+              roster={session.roster}
+              connectedIds={connectedIds}
+              onRemove={(id) => void handleRemoveDriver(id)}
+              onAddDriver={(name, country, photo, psnId) =>
+                void handleAddDriver(name, country, photo, psnId)
+              }
+              error={addError}
+            />
+          )}
 
-            {activeNav === "drivers" && (
-              <DriversPage
-                roster={session.roster}
-                onRemove={(id) => void handleRemoveDriver(id)}
-                onAddDriver={(name, country, photo, psnId) =>
-                  void handleAddDriver(name, country, photo, psnId)
-                }
-                error={addError}
-              />
-            )}
-
-            {activeNav === "session" && (
-              <SessionPage
-                session={session}
-                onModeChanged={(mode) =>
-                  setSession((prev) => (prev ? { ...prev, mode } : null))
-                }
-                onDelete={handleSessionDeleted}
-              />
-            )}
-          </>
-        ) : (
+          {activeNav === "session" && (
+            <SessionPage
+              session={liveSession}
+              onModeChanged={handleModeChanged}
+              onTrackChanged={(trackId) =>
+                setSession((prev) => (prev ? { ...prev, trackId } : null))
+              }
+              onDelete={handleSessionDeleted}
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <SetupTopBar connected={connected} />
           <SetupPage
             driverCount={draftRoster.length}
             roster={draftRoster}
@@ -225,17 +316,21 @@ export function ControlV2() {
             }
             onCreated={handleSessionCreated}
           />
-        )}
-      </div>
+        </>
+      )}
 
       {picker && (
         <DriverPicker
-          title={`${PANEL_TITLES[picker.panelKey]} · ${picker.tag}`}
+          key={`${picker.panelKey}-${picker.tag}`}
+          title={`${PANEL_TITLES[picker.panelKey]} · ${picker.tag === "DRV" ? "Driver" : `Slot ${picker.tag}`}`}
           roster={session?.roster ?? []}
+          connectedIds={connectedIds}
+          selectedId={assignedDriverId(picker.panelKey, picker.tag)}
+          clearDisabledReason={clearDisabledReason(picker.panelKey, picker.tag)}
           onClose={() => setPicker(null)}
           onSelect={handleSelect}
         />
       )}
-    </div>
+    </AppBackground>
   );
 }

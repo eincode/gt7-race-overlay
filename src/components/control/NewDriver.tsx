@@ -1,28 +1,41 @@
-import { useState } from "react";
-import { CountryPicker } from "../control/CountryPicker";
-import { PhotoUpload } from "../ui/PhotoUpload";
-import { InfoCard } from "./InfoCard";
+import { useId, useState, type FormEvent } from "react";
+import { CountryField } from "./CountryField";
+import { PhotoField } from "./PhotoField";
+import { Button, CardHeader, GlassCard, TextField, cx } from "./ui";
 
 export function NewDriver({
   onAdd,
+  title = "Add driver",
+  className,
 }: {
-  onAdd: (name: string, country: string,
-    photoBase64: string | null,
-    psnId: string,
-  ) => void;
+  onAdd: (name: string, country: string, photoBase64: string | null, psnId: string) => void;
+  /** Card title; Setup shows "2. Add driver". */
+  title?: string;
+  className?: string;
 }) {
   const [name, setName] = useState("");
   const [country, setCountry] = useState<string | null>(null);
   const [psnId, setPsnId] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
+  /** Show "required" hints only after the first add attempt. */
+  const [attempted, setAttempted] = useState(false);
+  const formId = useId();
 
-  const submit = () => {
-    if (!name.trim() || !country) return;
+  const nameMissing = attempted && !name.trim();
+  const countryMissing = attempted && !country;
+
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!name.trim() || !country) {
+      setAttempted(true);
+      return;
+    }
     onAdd(name.trim(), country, photo, psnId.trim());
     setName("");
     setCountry(null);
     setPsnId("");
     setPhoto(null);
+    setAttempted(false);
   };
 
   const initials = name
@@ -34,56 +47,40 @@ export function NewDriver({
     .slice(0, 2);
 
   return (
-    <InfoCard title="ADD DRIVER" gap="gap-[14px]">
-      <div className="flex flex-wrap gap-4 mb-4">
-        <PhotoUpload
-          value={photo}
-          initials={initials || undefined}
-          onChange={setPhoto}
-          className="relative h-[124px] w-[124px] shrink-0 rounded-[14px] border-2 border-dashed border-[#52525b] hover:border-[#71717a] transition-colors overflow-hidden bg-[#17171a] flex items-center justify-center group"
-        />
-        <div className="flex min-w-[220px] flex-1 flex-col gap-3">
-          <label className="flex flex-col gap-1.5">
-            <span className="font-jetbrains text-[10px] font-bold tracking-[0.16em] text-zinc-500">
-              NAME
-            </span>
-            <input
-              placeholder="M. LASTNAME"
+    <GlassCard as="section" gap="gap-6" className={cx("h-full justify-between", className)}>
+      <form id={formId} onSubmit={submit} className="flex flex-col gap-4" noValidate>
+        <CardHeader title={title} />
+        <div className="flex items-start gap-4">
+          <PhotoField value={photo} initials={initials || undefined} onChange={setPhoto} />
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <TextField
+              label="Name"
+              placeholder="M. Lastname"
               value={name}
               onChange={(e) => setName(e.target.value.toUpperCase())}
-              className="h-[54px] w-full rounded-[11px] border border-[#3f3f46] bg-[#141416] px-4 font-jetbrains text-base text-zinc-200 outline-none placeholder:text-zinc-500 focus:border-white/25"
+              autoComplete="off"
+              invalid={nameMissing}
+              hint={nameMissing ? "Enter a name" : undefined}
             />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="font-jetbrains text-[10px] font-bold tracking-[0.16em] text-zinc-500">
-              PSN ID
-            </span>
-            <input
+            <TextField
+              label="PSN ID"
               placeholder="PSN_ID (optional)"
               value={psnId}
               onChange={(e) => setPsnId(e.target.value)}
-              className="h-[54px] w-full rounded-[11px] border border-[#3f3f46] bg-[#141416] px-4 font-jetbrains text-base text-zinc-200 outline-none placeholder:text-zinc-500 focus:border-white/25"
+              autoComplete="off"
             />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="font-jetbrains text-[10px] font-bold tracking-[0.16em] text-zinc-500">
-              COUNTRY
-            </span>
-            <CountryPicker
+            <CountryField
               value={country}
               onChange={setCountry}
-              inputClassName="h-[54px] w-full rounded-[11px] border border-[#3f3f46] bg-[#141416] px-4 pr-10 font-jetbrains text-base text-zinc-200 placeholder:text-zinc-500 focus:border-white/25 focus:outline-none"
+              invalid={countryMissing}
+              hint={countryMissing ? "Choose a country" : undefined}
             />
-          </label>
+          </div>
         </div>
-      </div>
-      <button
-        type="button"
-        onClick={submit}
-        className="w-full h-[60px] rounded-xl bg-red-600 font-oswald text-lg font-semibold tracking-[0.12em] text-white transition-colors"
-      >
-        + ADD DRIVER
-      </button>
-    </InfoCard>
+      </form>
+      <Button type="submit" form={formId} variant="primary" size="lg" fullWidth>
+        + Add driver
+      </Button>
+    </GlassCard>
   );
 }

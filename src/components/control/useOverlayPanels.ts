@@ -1,13 +1,53 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
-import type { OverlayState, StandingsSource } from "../../types";
+import {
+  FUEL_COMPARE_MAX_DRIVERS,
+  type OverlayState,
+  type StandingsColumn,
+  type StandingsSource,
+} from "../../types";
 import type { PanelKey } from "./PanelCard";
 
 /**
- * Local overlay-panel state mirroring OverlayControls (control/).
+ * Local overlay-panel state for the control page.
  * Optimistic updates are applied only after the REST call succeeds;
  * server WS state (60Hz) syncs back via the equality-checked effect.
  */
+const NO_FUEL_COMPARE = { visible: false, driverIds: [] as number[] };
+
+function sameFuelCompare(a: OverlayState["fuelCompare"], b: OverlayState["fuelCompare"]) {
+  const x = a ?? NO_FUEL_COMPARE;
+  const y = b ?? NO_FUEL_COMPARE;
+  return (
+    x.visible === y.visible &&
+    x.driverIds.length === y.driverIds.length &&
+    x.driverIds.every((id, i) => id === y.driverIds[i])
+  );
+}
+
+const slotTag = (i: number) => String.fromCharCode(65 + i); // 0 → "A"
+
+/**
+ * Next `driverIds` after assigning/clearing one slot, or an error message.
+ * The relay only accepts dense number arrays (no null holes), so slot `i`
+ * is always `driverIds[i]`. To keep every driver in the slot it was assigned
+ * to, only the next empty slot may be assigned and only the last filled slot
+ * may be cleared; anything else is refused rather than shifting drivers.
+ */
+function nextSlotIds(current: number[], slot: number, id: number | null): number[] | string {
+  if (id === null) {
+    if (slot >= current.length) return current; // already empty
+    if (slot < current.length - 1) {
+      return `Clear slot ${slotTag(current.length - 1)} before slot ${slotTag(slot)}`;
+    }
+    return current.slice(0, slot);
+  }
+  if (slot > current.length) return `Assign slot ${slotTag(current.length)} first`;
+  const ids = [...current];
+  ids[slot] = id;
+  return ids;
+}
+
 export function useOverlayPanels(serverOverlayState: OverlayState) {
   const [panels, setPanels] = useState<OverlayState>(serverOverlayState);
   const [busy, setBusy] = useState<PanelKey | null>(null);
@@ -22,6 +62,7 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
       const equal =
         prev.standings.visible === next.standings.visible &&
         prev.standings.source === next.standings.source &&
+        prev.standings.column === next.standings.column &&
         prev.sector.visible === next.sector.visible &&
         prev.sector.driverIds.length === next.sector.driverIds.length &&
         prev.sector.driverIds.every((id, i) => id === next.sector.driverIds[i]) &&
@@ -34,23 +75,28 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
         prev.driverShowcase.driverId === next.driverShowcase.driverId &&
         prev.driverTelemetry.visible === next.driverTelemetry.visible &&
         prev.driverTelemetry.driverId === next.driverTelemetry.driverId &&
-        prev.trackMap.visible === next.trackMap.visible;
+        prev.trackMap.visible === next.trackMap.visible &&
+        sameFuelCompare(prev.fuelCompare, next.fuelCompare);
       return equal ? prev : next;
     });
   }, [serverOverlayState]);
 
+  /** Resolves to the error message on failure (also stored in `error`), or null on success. */
   async function post(
     key: PanelKey,
     fn: () => Promise<unknown>,
     apply: (prev: OverlayState) => OverlayState,
-  ) {
+  ): Promise<string | null> {
     setBusy(key);
     setError(null);
     try {
       await fn();
       setPanels(apply);
+      return null;
     } catch (e) {
-      setError((e as Error).message);
+      const message = (e as Error).message;
+      setError(message);
+      return message;
     } finally {
       setBusy(null);
     }
@@ -75,6 +121,15 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     );
   }
 
+  /** Leaderboard right-hand column (race mode). Resolves to the error message, or null on success. */
+  function setStandingsColumn(column: StandingsColumn) {
+    return post(
+      "standings",
+      () => api.setStandings({ column }),
+      (p) => ({ ...p, standings: { ...p.standings, column } }),
+    );
+  }
+
   // ── Sector Compare ───────────────────────────────────────────────────────
 
   function toggleSector() {
@@ -87,10 +142,8 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
   }
 
   function setSectorDriver(slot: 0 | 1, id: number | null) {
-    const ids: number[] = [...panels.sector.driverIds];
-    if (id === null) ids.splice(slot, 1);
-    else ids[slot] = id;
-    const driverIds = ids.filter((x): x is number => x != null).slice(0, 2);
+    const driverIds = nextSlotIds(panels.sector.driverIds, slot, id);
+    if (typeof driverIds === "string") return setError(driverIds);
     void post(
       "sector",
       () => api.setSector({ driverIds }),
@@ -114,10 +167,8 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
   }
 
   function setCarTelDriver(slot: 0 | 1, id: number | null) {
-    const ids: number[] = [...panels.carTelemetry.driverIds];
-    if (id === null) ids.splice(slot, 1);
-    else ids[slot] = id;
-    const driverIds = ids.filter((x): x is number => x != null).slice(0, 2);
+    const driverIds = nextSlotIds(panels.carTelemetry.driverIds, slot, id);
+    if (typeof driverIds === "string") return setError(driverIds);
     void post(
       "carTelemetry",
       () => api.setCarTelemetry({ driverIds }),
@@ -171,6 +222,24 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     );
   }
 
+  /** One call: put driver telemetry on air for `driverId`. Resolves to an error message or null. */
+  function showDriverTelemetry(driverId: number | null) {
+    return post(
+      "driverTelemetry",
+      () => api.setDriverTelemetry({ visible: true, driverId }),
+      (p) => ({ ...p, driverTelemetry: { visible: true, driverId } }),
+    );
+  }
+
+  /** Take driver telemetry off air (keeps its driver). Resolves to an error message or null. */
+  function hideDriverTelemetry() {
+    return post(
+      "driverTelemetry",
+      () => api.setDriverTelemetry({ visible: false }),
+      (p) => ({ ...p, driverTelemetry: { ...p.driverTelemetry, visible: false } }),
+    );
+  }
+
   // ── Track Map ────────────────────────────────────────────────────────────
 
   function toggleTrackMap() {
@@ -182,20 +251,148 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     );
   }
 
+  // ── Fuel Compare ─────────────────────────────────────────────────────────
+
+  function toggleFuelCompare() {
+    const current = panels.fuelCompare ?? NO_FUEL_COMPARE;
+    const next = !current.visible;
+    void post(
+      "fuelCompare",
+      () => api.setFuelCompare({ visible: next, driverIds: current.driverIds }),
+      (p) => ({ ...p, fuelCompare: { ...(p.fuelCompare ?? NO_FUEL_COMPARE), visible: next } }),
+    );
+  }
+
+  /** Unlike the other compare panels, the same driver may fill more than one slot. */
+  function setFuelCompareDriver(slot: number, id: number | null) {
+    if (slot >= FUEL_COMPARE_MAX_DRIVERS) return;
+    const driverIds = nextSlotIds(panels.fuelCompare?.driverIds ?? [], slot, id);
+    if (typeof driverIds === "string") return setError(driverIds);
+    void post(
+      "fuelCompare",
+      () => api.setFuelCompare({ driverIds }),
+      (p) => ({ ...p, fuelCompare: { ...(p.fuelCompare ?? NO_FUEL_COMPARE), driverIds } }),
+    );
+  }
+
+  // ── One-call show/hide (director page) ───────────────────────────────────
+  // Each resolves to the error message, or null on success.
+
+  function setStandingsVisible(visible: boolean) {
+    return post(
+      "standings",
+      () => api.setStandings({ visible }),
+      (p) => ({ ...p, standings: { ...p.standings, visible } }),
+    );
+  }
+
+  function setTrackMapVisible(visible: boolean) {
+    return post(
+      "trackMap",
+      () => api.setTrackMap({ visible }),
+      (p) => ({ ...p, trackMap: { visible } }),
+    );
+  }
+
+  /** Put the driver showcase on air for `driverId` (also retargets it while on air). */
+  function showShowcase(driverId: number) {
+    return post(
+      "driverShowcase",
+      () => api.setDriverShowcase({ visible: true, driverId }),
+      (p) => ({ ...p, driverShowcase: { visible: true, driverId } }),
+    );
+  }
+
+  /** Take the driver showcase off air (keeps its driver). */
+  function hideShowcase() {
+    return post(
+      "driverShowcase",
+      () => api.setDriverShowcase({ visible: false }),
+      (p) => ({ ...p, driverShowcase: { ...p.driverShowcase, visible: false } }),
+    );
+  }
+
+  function showSector(driverIds: number[]) {
+    return post(
+      "sector",
+      () => api.setSector({ visible: true, driverIds }),
+      (p) => ({ ...p, sector: { visible: true, driverIds } }),
+    );
+  }
+
+  /** Off air and clears its drivers. */
+  function hideSector() {
+    return post(
+      "sector",
+      () => api.setSector({ visible: false, driverIds: [] }),
+      (p) => ({ ...p, sector: { visible: false, driverIds: [] } }),
+    );
+  }
+
+  function showCarTelemetry(driverIds: number[]) {
+    return post(
+      "carTelemetry",
+      () => api.setCarTelemetry({ visible: true, driverIds }),
+      (p) => ({ ...p, carTelemetry: { visible: true, driverIds } }),
+    );
+  }
+
+  /** Off air and clears its drivers. */
+  function hideCarTelemetry() {
+    return post(
+      "carTelemetry",
+      () => api.setCarTelemetry({ visible: false, driverIds: [] }),
+      (p) => ({ ...p, carTelemetry: { visible: false, driverIds: [] } }),
+    );
+  }
+
+  /** On air with exactly these drivers (0–3). */
+  function showFuelCompare(driverIds: number[]) {
+    return post(
+      "fuelCompare",
+      () => api.setFuelCompare({ visible: true, driverIds }),
+      (p) => ({ ...p, fuelCompare: { visible: true, driverIds } }),
+    );
+  }
+
+  /** Off air and clears its drivers. */
+  function hideFuelCompare() {
+    return post(
+      "fuelCompare",
+      () => api.setFuelCompare({ visible: false, driverIds: [] }),
+      (p) => ({ ...p, fuelCompare: { visible: false, driverIds: [] } }),
+    );
+  }
+
   return {
     panels,
     busy,
     error,
+    setStandingsVisible,
+    setTrackMapVisible,
+    showShowcase,
+    hideShowcase,
+    showSector,
+    hideSector,
+    showCarTelemetry,
+    hideCarTelemetry,
+    showFuelCompare,
+    hideFuelCompare,
     toggleStandings,
     setStandingsSource,
+    setStandingsColumn,
     toggleSector,
     toggleCarTelemetry,
     toggleShowcase,
     toggleDriverTelemetry,
     toggleTrackMap,
+    toggleFuelCompare,
     setSectorDriver,
     setCarTelDriver,
     setShowcaseDriver,
     setDriverTelemetryDriver,
+    showDriverTelemetry,
+    hideDriverTelemetry,
+    setFuelCompareDriver,
   };
 }

@@ -1,108 +1,115 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { api } from "../../lib/api";
-import { clearDriverPhotos, fmtTimestamp } from "../../lib/utils";
+import { fmtTimestamp } from "../../lib/utils";
 import type { Session, SessionMode as SessionModeType } from "../../types";
-import { InfoCard } from "./InfoCard";
+import { Button, ConfirmDialog, GlassCard, MetaItem, SegmentedControl, VerticalDivider, type SegmentOption } from "./ui";
+import { useModeChange } from "./useModeChange";
 
-const MODES: SessionModeType[] = ["race", "qualifying", "practice"];
+const MODES: SegmentOption<SessionModeType>[] = [
+  { value: "race", label: "Race" },
+  { value: "qualifying", label: "Qualifying" },
+  { value: "practice", label: "Practice" },
+];
 
+/** Session mode card: Race / Qualifying / Practice switch (confirmed). */
 export function SessionMode({
   session,
   onModeChanged,
-  onDelete,
 }: {
   session: Session;
   onModeChanged: (mode: SessionModeType) => void;
-  onDelete: () => void;
 }) {
-  const [busyMode, setBusyMode] = useState(false);
+  const { request, busy, dialog } = useModeChange(session.mode, onModeChanged);
+
+  return (
+    <GlassCard>
+      <h2 className="font-headline text-headline-md text-on-surface">Session mode</h2>
+      {/* Stays on the server's mode until a switch is confirmed and succeeds. */}
+      <SegmentedControl
+        label="Session mode"
+        options={MODES}
+        value={session.mode}
+        onChange={request}
+        disabled={busy}
+      />
+      {dialog}
+    </GlassCard>
+  );
+}
+
+/** Full-width session metadata row with the isolated "Delete session" action. */
+export function SessionInfo({
+  session,
+  onDelete,
+  className,
+}: {
+  session: Session;
+  onDelete: () => void;
+  className?: string;
+}) {
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [busyDelete, setBusyDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const mode = session.mode;
-
-  const switchMode = async (next: SessionModeType) => {
-    if (next === mode || busyMode) return;
-    setBusyMode(true);
-    setError(null);
-    try {
-      await api.setMode(next);
-      onModeChanged(next);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusyMode(false);
-    }
-  };
 
   const deleteSession = async () => {
+    if (busyDelete) return;
     setBusyDelete(true);
     setError(null);
     try {
       await api.deleteSession();
-      clearDriverPhotos();
+      setConfirmOpen(false);
       onDelete();
     } catch (e) {
-      setError((e as Error).message);
+      setError(`Couldn't delete session: ${(e as Error).message}`);
     } finally {
       setBusyDelete(false);
     }
   };
 
   const stats = [
-    { label: "SESSION ID", value: `${session.id.slice(0, 8)}…` },
-    { label: "CREATED", value: fmtTimestamp(session.createdAt) },
-    { label: "DRIVERS", value: String(session.roster.length) },
+    { label: "Session ID", value: `${session.id.slice(0, 8)}…` },
+    { label: "Created", value: fmtTimestamp(session.createdAt) },
+    { label: "Drivers", value: String(session.roster.length) },
   ];
 
   return (
-    <InfoCard title="SESSION MODE" gap="gap-4">
-      <div className="flex flex-col gap-4">
-        <div className="flex gap-2.5">
-          {MODES.map((m) => (
-            <button
-              key={m}
-              type="button"
-              onClick={() => void switchMode(m)}
-              disabled={busyMode}
-              className={`h-[62px] flex-1 rounded-xl font-oswald text-[17px] font-semibold tracking-[0.12em] transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-                mode === m
-                  ? "bg-red-600 text-white"
-                  : "bg-[#2b2b30] text-[#9b9ba3]"
-              }`}
-            >
-              {m.toUpperCase()}
-            </button>
+    <GlassCard gap="gap-3" className={className}>
+      <div className="flex flex-wrap items-center justify-between gap-6">
+        <div className="flex flex-wrap items-center gap-8">
+          {stats.map((stat, i) => (
+            <Fragment key={stat.label}>
+              {i > 0 && <VerticalDivider tall />}
+              <MetaItem label={stat.label} value={stat.value} />
+            </Fragment>
           ))}
         </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3">
-          {stats.map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-xl border border-white/6 bg-[#232326] px-4 py-[14px]"
-            >
-              <div className="mb-1.5 font-jetbrains text-[9px] font-bold tracking-[0.16em] text-zinc-500">
-                {stat.label}
-              </div>
-              <div className="font-jetbrains text-[15px] text-zinc-200">
-                {stat.value}
-              </div>
-            </div>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={deleteSession}
+        <Button
+          variant="destructive"
+          onClick={() => {
+            setError(null);
+            setConfirmOpen(true);
+          }}
           disabled={busyDelete}
-          className="h-[60px] rounded-xl border border-red-600/40 bg-red-600/14 font-oswald text-[17px] font-semibold tracking-[0.12em] text-red-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="shrink-0"
         >
-          {busyDelete ? "DELETING…" : "DELETE SESSION"}
-        </button>
-        {error && (
-          <p className="font-jetbrains text-xs tracking-[0.12em] text-red-400">
-            FAILED — {error}
-          </p>
-        )}
+          Delete session
+        </Button>
       </div>
-    </InfoCard>
+      <ConfirmDialog
+        open={confirmOpen}
+        tone="destructive"
+        title="Delete this session?"
+        message="This removes the roster and overlay state for everyone. It can't be undone."
+        confirmLabel="Delete session"
+        busyLabel="Deleting…"
+        busy={busyDelete}
+        error={error}
+        onConfirm={() => void deleteSession()}
+        onCancel={() => {
+          setConfirmOpen(false);
+          setError(null);
+        }}
+      />
+    </GlassCard>
   );
 }

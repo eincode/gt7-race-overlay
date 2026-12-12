@@ -1,41 +1,56 @@
 import type { RosterEntry } from "../../types";
+import { getCountryByCode, countryFlag } from "../../lib/countryList";
+import { IconButton, Row, SlotTag, StatusIndicator, cx } from "./ui";
 
 export function RosterRow({
   entry,
   index,
+  connected,
   onRemove,
+  dimOffline = true,
 }: {
   entry: RosterEntry & { photoBase64?: string | null };
   index: number;
+  /** The driver's client is connected to the relay right now. */
+  connected: boolean;
   onRemove: (id: number) => void;
+  /** Mute the name while offline (live roster); off for setup drafts, which are never connected. */
+  dimOffline?: boolean;
 }) {
+  const country = entry.country ? getCountryByCode(entry.country) : undefined;
+  const muted = dimOffline && !connected;
+
   return (
-    <div className="flex items-center gap-[14px] rounded-xl border border-white/6 bg-[#232326] px-4 py-[14px]">
-      {entry.photoBase64 ? (
+    <Row
+      trailing={
+        <>
+          <StatusIndicator status={connected ? "online" : "offline"} />
+          <IconButton icon="close" label={`Remove ${entry.name}`} tone="destructive" iconSize={16} onClick={() => onRemove(entry.id)} />
+        </>
+      }
+    >
+      <SlotTag className="w-5 text-center">{index + 1}</SlotTag>
+      {entry.photoBase64 && (
         <img
           src={entry.photoBase64}
-          alt={`${entry.name} portrait`}
-          className="h-[34px] w-[34px] shrink-0 rounded-[9px] object-cover"
+          alt=""
+          className="h-7 w-7 shrink-0 rounded-ui object-cover"
         />
-      ) : (
-        <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] bg-[#2d2d31] font-jetbrains text-[13px] text-zinc-400">
-          {index + 1}
-        </span>
       )}
-      <span className="min-w-0 flex-1 font-jetbrains text-[15px] font-bold tracking-[0.03em] text-zinc-100">
+      <span className={cx("truncate font-body text-title-md", muted ? "text-on-surface-muted" : "text-on-surface")}>
         {entry.name}
       </span>
-      <span className="flex items-center gap-[7px] font-jetbrains text-[11px] tracking-[0.1em] text-red-500">
-        <span className="h-2 w-2 rounded-full bg-red-500" />
-        OFFLINE
-      </span>
-      <button
-        type="button"
-        onClick={() => onRemove(entry.id)}
-        className="h-[44px] w-[44px] shrink-0 rounded-[11px] bg-red-600/12 text-xl leading-none text-red-400"
-      >
-        ×
-      </button>
-    </div>
+      {entry.country && (
+        <span
+          className="inline-flex shrink-0 items-center gap-1.5 font-body text-label-sm text-on-surface-muted"
+          title={country?.name}
+        >
+          <span aria-hidden="true" className="text-sm leading-none">
+            {countryFlag(entry.country)}
+          </span>
+          {entry.country.toUpperCase()}
+        </span>
+      )}
+    </Row>
   );
 }

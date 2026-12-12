@@ -1,3 +1,5 @@
+import { ClickableRow, Icon, RowText, SlotTag, Thumb } from "./ui";
+
 export type SlotData = {
   tag: string;
   country: string;
@@ -5,54 +7,50 @@ export type SlotData = {
   hasPhoto: boolean;
   filled: boolean;
   photo: string | null;
+  /** Tag of the earlier empty slot this one waits for; the row is disabled until it's filled. */
+  waitingFor?: string;
 };
 
+/**
+ * One driver slot inside a panel card: a full-row button with the plain-text
+ * slot tag, a thumb (photo, person icon, or empty personAdd well), the
+ * driver's name + country, and the "Change" / "Assign" action word.
+ * Filled and empty rows share the same height, so assigning never shifts the card.
+ * A slot waiting for an earlier one renders disabled with "Assign A first".
+ */
 export function SlotCard({ slot, onClick }: { slot: SlotData; onClick: () => void }) {
   return (
-    <button
-      type="button"
+    <ClickableRow
       onClick={onClick}
-      className={`flex w-full items-center gap-4 rounded-[14px] border bg-[#232326] px-3 py-3 ${
-        slot.hasPhoto ? "border-white/11" : "border-white/5"
-      }`}
+      disabled={slot.waitingFor != null}
+      action={slot.waitingFor != null ? undefined : slot.filled ? "Change" : "Assign"}
+      aria-label={
+        slot.waitingFor != null
+          ? `Driver ${slot.tag}: assign ${slot.waitingFor} first`
+          : slot.filled
+            ? `Change driver ${slot.tag}: ${slot.name}`
+            : `Assign driver ${slot.tag}`
+      }
     >
-      <span
-        className={`flex h-[82px] w-[82px] shrink-0 items-center justify-center overflow-hidden rounded-[11px] p-1 bg-[repeating-linear-gradient(135deg,#202024_0px,#202024_6px,#26262b_6px,#26262b_12px)] ${
-          slot.hasPhoto ? "border border-white/10" : "border border-dashed border-[#45454d]"
-        }`}
-      >
-        {slot.photo ? (
-          <img
-            src={slot.photo}
-            alt={`${slot.name} portrait`}
-            className="h-full w-full rounded-[10px] object-cover"
-          />
-        ) : (
-          <span className="text-center font-jetbrains text-[8px] leading-[1.4] tracking-[0.1em] whitespace-pre-line text-[#5c5c64]">
-            {slot.hasPhoto ? "DRIVER\nPHOTO" : "NO\nPHOTO"}
-          </span>
-        )}
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-        <span className="flex items-center gap-2">
-          <span className="rounded-[5px] bg-white/7 px-2 py-[3px] font-jetbrains text-[10px] font-bold tracking-[0.14em] text-zinc-400">
-            {slot.tag}
-          </span>
-          <span className="font-jetbrains text-[10px] tracking-[0.12em] text-zinc-500">
-            {slot.country}
-          </span>
-        </span>
-        <span
-          className={`text-left font-oswald text-[23px] font-semibold leading-[1.05] tracking-[0.05em] ${
-            slot.filled ? "text-zinc-100" : "text-[#6b6b73]"
-          }`}
-        >
-          {slot.name}
-        </span>
-      </span>
-      <span className="flex shrink-0 items-center gap-2 rounded-[10px] bg-white/6 px-[14px] py-[11px] font-jetbrains text-[11px] font-bold tracking-[0.14em] text-zinc-400">
-        CHANGE
-      </span>
-    </button>
+      <SlotTag className={slot.tag.length > 1 ? "w-6" : "w-4"}>{slot.tag}</SlotTag>
+      {slot.filled ? (
+        <Thumb>
+          {slot.photo ? (
+            <img src={slot.photo} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <Icon name="person" />
+          )}
+        </Thumb>
+      ) : (
+        <Thumb tone="empty">
+          <Icon name="personAdd" />
+        </Thumb>
+      )}
+      {slot.filled ? (
+        <RowText title={slot.name} subtitle={slot.country.toUpperCase()} />
+      ) : (
+        <span className="truncate font-body text-body-sm text-on-surface-muted">{slot.name}</span>
+      )}
+    </ClickableRow>
   );
 }
