@@ -1,10 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
-import type { OverlayData, RosterEntry } from '../../../../types';
+import type { DriverState, OverlayData, RosterEntry, SessionMode } from '../../../../types';
 import { createRosterLookup, getDriverPosition } from '../../../../lib/utils';
 
+/**
+ * Per-driver sector timing measured here, from each sector-line crossing.
+ *
+ * The server's `derived.sectors` only holds the last *full* lap and swaps all
+ * at once at the finish line, so mid-lap it can't tell us the sector a driver
+ * just completed. We time each sector ourselves from `sectorStartLapT`.
+ */
 interface DriverTracking {
-  prevCurrentSector: number;
-  sectorStartLapMs: number;
+  sector: number;
+  /** Lap-relative ms when `sector` began. */
+  sectorStartMs: number;
+  lap: number;
+  /** Most recent completed time per sector (ms); 0 = not seen yet. */
+  last: number[];
+}
+
+interface Completion {
+  sectorIdx: number;
+  timeMs: number;
+}
+
+/**
+ * A's reference time for the sector B is running, fixed while B is in it so A
+ * finishing a lap (or A === B setting a new best) can't move it mid-comparison.
+ * `aTimeMs` null = waiting for A, who is still in this sector just ahead of B.
+ */
+interface RefLock {
+  aId: number;
+  bId: number;
+  sectorIdx: number;
+  aTimeMs: number | null;
 }
 
 export type Phase =
@@ -12,12 +40,61 @@ export type Phase =
   | { kind: 'frozen'; bTimeMs: number; aTimeMs: number; deltaMs: number; sectorIdx: number };
 
 const HOLD_MS = 5_000;
+const MAX_SECTOR_MS = 600_000;
 
-/** Prefer server-provided value; fall back to elapsed-timer difference. */
-function bestSectorTime(fromServer: number, lapNow: number, lapEntry: number): number {
-  if (fromServer > 0) return fromServer;
-  const elapsed = lapNow - lapEntry;
-  return elapsed > 0 ? elapsed : 0;
+const validTime = (ms: number) => ms > 0 && ms < MAX_SECTOR_MS;
+
+/** Advance one driver's tracking; returns the sector they completed this tick, if any. */
+function track(map: Map<number, DriverTracking>, d: DriverState, sectorCount: number): Completion | null {
+  const sector = d.derived.currentSector;
+  const lap = d.telemetry?.lapCount ?? 0;
+  const start = d.derived.sectorStartLapT ?? d.telemetry?.currentLap ?? 0;
+
+  const t = map.get(d.id);
+  if (!t) {
+    map.set(d.id, { sector, sectorStartMs: start, lap, last: Array(sectorCount).fill(0) });
+    return null;
+  }
+
+  const lapDone = lap > t.lap;
+  if (sector === t.sector && !lapDone) return null;
+
+  const completedIdx = t.sector;
+  // Finish line: the game's lap time closes the last sector; mid-lap: the new sector's start does.
+  let timeMs = lapDone
+    ? (d.telemetry?.lastLaptime ?? 0) - t.sectorStartMs
+    : start - t.sectorStartMs;
+  if (!validTime(timeMs) && lapDone) timeMs = d.derived.sectors[completedIdx] ?? 0;
+
+  t.sector = sector;
+  t.sectorStartMs = start;
+  t.lap = lap;
+  if (t.last.length !== sectorCount) t.last = Array(sectorCount).fill(0);
+
+  // Lap restarts / resets jump the sector back without a valid time — not a completion.
+  if (!validTime(timeMs)) return null;
+  t.last[completedIdx] = timeMs;
+  return { sectorIdx: completedIdx, timeMs };
+}
+
+/** A's reference for `sectorIdx`, taken as B enters that sector. */
+function lockReference(
+  aId: number, bId: number, sectorIdx: number,
+  drvA: DriverState, trackA: DriverTracking | undefined, mode: SessionMode,
+): RefLock {
+  const lock = (aTimeMs: number | null): RefLock => ({ aId, bId, sectorIdx, aTimeMs });
+
+  if (mode === 'qualifying') {
+    const best = drvA.derived.bestLapSectors[sectorIdx] ?? 0;
+    return lock(best > 0 ? best : null);
+  }
+
+  // A is still in this sector just ahead of B: wait for A's own crossing.
+  // (Not when comparing a driver with themself — then it's their previous pass.)
+  if (aId !== bId && drvA.derived.currentSector === sectorIdx) return lock(null);
+
+  const prev = trackA?.last[sectorIdx] || drvA.derived.sectors[sectorIdx] || 0;
+  return lock(prev > 0 ? prev : null);
 }
 
 export interface CurrentSectorData {
@@ -48,12 +125,12 @@ export function useCurrentSector(state: OverlayData): CurrentSectorData | null {
   const pos0 = rawId0 !== undefined ? order.indexOf(rawId0) : Infinity;
   const pos1 = rawId1 !== undefined ? order.indexOf(rawId1) : Infinity;
   const aIsId0 = pos0 <= pos1;
+  const pairAId = aIsId0 ? rawId0 : rawId1;
+  const pairBId = aIsId0 ? rawId1 : rawId0;
 
-  const drv0State = rawId0 !== undefined ? drivers[rawId0] : undefined;
-  const drv1State = rawId1 !== undefined ? drivers[rawId1] : undefined;
-
-  const track0Ref = useRef<DriverTracking | null>(null);
-  const track1Ref = useRef<DriverTracking | null>(null);
+  // Every driver is tracked, so a newly picked pair already has sector history.
+  const trackingRef = useRef(new Map<number, DriverTracking>());
+  const lockRef = useRef<RefLock | null>(null);
   const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const phaseRef = useRef<Phase>({ kind: 'live' });
 
@@ -62,89 +139,94 @@ export function useCurrentSector(state: OverlayData): CurrentSectorData | null {
 
   // Reset on driver pair change
   useEffect(() => {
-    track0Ref.current = null;
-    track1Ref.current = null;
+    lockRef.current = null;
     if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
     setPhase({ kind: 'live' });
   }, [rawId0, rawId1]);
 
+  useEffect(() => () => {
+    if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+  }, []);
+
+  // A new track can change the sector count — old history no longer lines up.
+  useEffect(() => {
+    trackingRef.current.clear();
+    lockRef.current = null;
+  }, [sectorCount]);
+
   // Sector crossing detection
   useEffect(() => {
-    if (rawId0 === undefined || rawId1 === undefined || sectorCount === 0) return;
-    if (!drv0State || !drv1State) return;
+    if (sectorCount === 0) return;
 
-    const drvA = aIsId0 ? drv0State : drv1State;
-    const drvB = aIsId0 ? drv1State : drv0State;
-    const trackA = aIsId0 ? track0Ref : track1Ref;
-    const trackB = aIsId0 ? track1Ref : track0Ref;
-
-    const curSectorA = drvA.derived.currentSector;
-    const curSectorB = drvB.derived.currentSector;
-    const curLapA = drvA.telemetry?.currentLap ?? 0;
-    const curLapB = drvB.telemetry?.currentLap ?? 0;
-
-    if (!trackA.current) {
-      trackA.current = { prevCurrentSector: curSectorA, sectorStartLapMs: curLapA };
-    }
-    if (!trackB.current) {
-      trackB.current = {
-        prevCurrentSector: curSectorB,
-        sectorStartLapMs: drvB.derived.sectorStartLapT ?? curLapB,
-      };
+    const tracking = trackingRef.current;
+    const completions = new Map<number, Completion>();
+    for (const d of Object.values(drivers)) {
+      if (!d.connected || !d.telemetry) continue;
+      const c = track(tracking, d, sectorCount);
+      if (c) completions.set(d.id, c);
     }
 
-    const prevSectorA = trackA.current.prevCurrentSector;
-    const prevSectorB = trackB.current.prevCurrentSector;
-    const prevLapA = trackA.current.sectorStartLapMs;
-    const prevLapB = trackB.current.sectorStartLapMs;
+    if (pairAId === undefined || pairBId === undefined) return;
+    const drvA = drivers[pairAId];
+    const drvB = drivers[pairBId];
+    if (!drvA || !drvB) return;
 
-    const aCrossed = curSectorA !== prevSectorA;
-    const bCrossed = curSectorB !== prevSectorB;
-    const bCompletedIdx = prevSectorB;
+    const aDone = completions.get(pairAId);
+    const bDone = completions.get(pairBId);
+    const bSector = drvB.derived.currentSector;
 
-    trackA.current.prevCurrentSector = curSectorA;
-    trackB.current.prevCurrentSector = curSectorB;
-    if (aCrossed) trackA.current.sectorStartLapMs = curLapA;
-    if (bCrossed) trackB.current.sectorStartLapMs = drvB.derived.sectorStartLapT ?? curLapB;
+    let lock = lockRef.current;
+    const lockStale = !lock || lock.aId !== pairAId || lock.bId !== pairBId;
 
-    const cur = phaseRef.current;
+    if (!bDone && lockStale) {
+      // First sight of this pair, or an overtake swapped who's A.
+      lock = lockReference(pairAId, pairBId, bSector, drvA, tracking.get(pairAId), mode);
+    }
 
-    if (cur.kind === 'live' && bCrossed) {
-      const bTimeMs = bestSectorTime(
-        drvB.derived.sectors[bCompletedIdx] ?? 0,
-        curLapB, prevLapB,
-      );
-
-      if (bTimeMs > 0) {
-        const aRecorded = mode === 'qualifying'
-          ? (drvA.derived.bestLapSectors[bCompletedIdx] ?? 0)
-          : (drvA.derived.sectors[bCompletedIdx] ?? 0);
-
-        const aTimeMs = aRecorded > 0
-          ? aRecorded
-          : Math.max(0, curLapA - prevLapA);
-
-        if (aTimeMs > 0) {
-          if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
-          setPhase({
-            kind: 'frozen',
-            bTimeMs,
-            aTimeMs,
-            deltaMs: bTimeMs - aTimeMs,
-            sectorIdx: bCompletedIdx,
-          });
-          clearTimerRef.current = setTimeout(() => setPhase({ kind: 'live' }), HOLD_MS);
-        }
+    // A was in this sector just ahead of B and has now crossed: that's the reference.
+    if (lock && !lockStale && lock.aTimeMs === null && pairAId !== pairBId) {
+      if (aDone && aDone.sectorIdx === lock.sectorIdx) lock.aTimeMs = aDone.timeMs;
+      else if (mode === 'qualifying') {
+        const best = drvA.derived.bestLapSectors[lock.sectorIdx] ?? 0;
+        if (best > 0) lock.aTimeMs = best;
       }
     }
-  }, [drv0State, drv1State, sectorCount, mode, order, aIsId0, rawId0, rawId1]);
+
+    if (bDone) {
+      const usable = lock && !lockStale && lock.sectorIdx === bDone.sectorIdx;
+      let aTimeMs = usable ? lock!.aTimeMs : null;
+      // A never crossed (e.g. B passed A inside the sector before the order caught up): A's elapsed so far.
+      if (aTimeMs === null && drvA.derived.currentSector === bDone.sectorIdx) {
+        const tA = tracking.get(pairAId);
+        const elapsed = tA ? (drvA.telemetry?.currentLap ?? 0) - tA.sectorStartMs : 0;
+        if (elapsed > 0) aTimeMs = elapsed;
+      }
+
+      if (phaseRef.current.kind === 'live' && aTimeMs !== null && aTimeMs > 0) {
+        if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+        setPhase({
+          kind: 'frozen',
+          bTimeMs: bDone.timeMs,
+          aTimeMs,
+          deltaMs: bDone.timeMs - aTimeMs,
+          sectorIdx: bDone.sectorIdx,
+        });
+        clearTimerRef.current = setTimeout(() => setPhase({ kind: 'live' }), HOLD_MS);
+      }
+
+      // B is into the next sector: lock A's reference for it now.
+      lock = lockReference(pairAId, pairBId, bSector, drvA, tracking.get(pairAId), mode);
+    }
+
+    lockRef.current = lock;
+  }, [drivers, sectorCount, mode, pairAId, pairBId]);
 
   // Early returns
   if (driverIds.length < 2 || sectorCount === 0) return null;
-  if (rawId0 === undefined || rawId1 === undefined) return null;
+  if (pairAId === undefined || pairBId === undefined) return null;
 
-  const aId = aIsId0 ? rawId0 : rawId1;
-  const bId = aIsId0 ? rawId1 : rawId0;
+  const aId = pairAId;
+  const bId = pairBId;
   const drvA = drivers[aId];
   const drvB = drivers[bId];
   if (!drvA || !drvB) return null;
@@ -157,28 +239,31 @@ export function useCurrentSector(state: OverlayData): CurrentSectorData | null {
   const posA = getDriverPosition(order, aId);
   const posB = getDriverPosition(order, bId);
 
-  const trackACur = (aIsId0 ? track0Ref : track1Ref).current;
-  const trackBCur = (aIsId0 ? track1Ref : track0Ref).current;
+  const trackACur = trackingRef.current.get(aId);
+  const trackBCur = trackingRef.current.get(bId);
 
   const displaySectorIdx =
     phase.kind === 'live' ? drvB.derived.currentSector : phase.sectorIdx;
 
-  const aRecordedMs = mode === 'qualifying'
-    ? (drvA.derived.bestLapSectors[displaySectorIdx] ?? 0)
-    : (drvA.derived.sectors[displaySectorIdx] ?? 0);
+  const lock = lockRef.current;
+  const lockedMs =
+    lock && lock.aId === aId && lock.bId === bId && lock.sectorIdx === displaySectorIdx
+      ? lock.aTimeMs
+      : null;
 
-  const aShowLive = aRecordedMs === 0;
-  const aLiveMs = aShowLive && trackACur
-    ? Math.max(0, (drvA.telemetry?.currentLap ?? 0) - trackACur.sectorStartLapMs)
+  // No reference yet: A is still in this sector, so show their running time.
+  const aShowLive = lockedMs === null;
+  const aLiveMs = aShowLive && trackACur && drvA.derived.currentSector === displaySectorIdx
+    ? Math.max(0, (drvA.telemetry?.currentLap ?? 0) - trackACur.sectorStartMs)
     : null;
 
   const bLiveMs = phase.kind === 'live' && trackBCur
-    ? Math.max(0, (drvB.telemetry?.currentLap ?? 0) - trackBCur.sectorStartLapMs)
+    ? Math.max(0, (drvB.telemetry?.currentLap ?? 0) - trackBCur.sectorStartMs)
     : null;
 
   const aDisplayMs: number | null =
     phase.kind === 'frozen' ? phase.aTimeMs :
-    aRecordedMs > 0 ? aRecordedMs : aLiveMs;
+    lockedMs !== null ? lockedMs : aLiveMs;
 
   const bDisplayMs: number | null =
     phase.kind === 'live' ? bLiveMs : phase.bTimeMs;

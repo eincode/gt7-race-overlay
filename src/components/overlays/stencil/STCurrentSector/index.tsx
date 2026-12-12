@@ -24,7 +24,7 @@ export function STCurrentSector({ state, isVisible }: Props) {
     }}>
       <STPanelHeader
         title="CURRENT SECTOR"
-        status="\u25c6 LIVE"
+        status={"\u25c6 LIVE"}
         marginBottom={2}
       />
 
