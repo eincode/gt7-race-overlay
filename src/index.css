@@ -50,6 +50,10 @@
   --color-hairline: rgba(255, 255, 255, 0.08);
   --color-hairline-soft: rgba(255, 255, 255, 0.07);
   --color-scrim: rgba(15, 16, 19, 0.72);
+  /* Driver message levels — director message composer swatches only */
+  --color-message-info: #9ca3af;
+  --color-message-warning: #fbbf24;
+  --color-message-penalty: #ff9e9e;
 
   /* Type scale */
   --text-headline-lg: 24px;

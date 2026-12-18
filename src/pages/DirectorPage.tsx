@@ -5,6 +5,7 @@
  */
 import { CameraBar } from "../components/control/director/CameraBar";
 import { DirectorProvider, useDirector } from "../components/control/director/DirectorContext";
+import { MessageComposer } from "../components/control/director/MessageComposer";
 import { PanelGrid } from "../components/control/director/PanelGrid";
 import { PanelToggleBox } from "../components/control/director/PanelToggleBox";
 import { PickPrompt } from "../components/control/director/PickPrompt";
@@ -79,6 +80,7 @@ function DirectorView() {
               <StatusIndicator status="offline" size="md" tone="muted" label="Connecting…" />
             </div>
           )}
+          <MessageComposer roster={state.roster} drivers={state.drivers} />
         </div>
       </ScaledMirror>
     </div>

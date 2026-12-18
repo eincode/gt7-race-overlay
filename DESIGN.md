@@ -64,6 +64,7 @@ All tokens live in `@theme` in `src/index.css` and work with any color utility a
 | Waiting | `waiting` | `#fbbf24` | Waiting dot and label (session status). |
 | Offline | `offline` | `#9ca3af` | Hollow grey ring dot. Offline is grey, never red. |
 | Destructive / error | `destructive`, `destructive-fill`, `destructive-fill-hover` | `#ff6b6b`, `#d93a3a`, `#c53232` | Red text/icon/hover tint for delete and remove; solid fill only on a final confirm button; invalid input border and hint. |
+| Driver message level | `message-info`, `message-warning`, `message-penalty` | `#9ca3af`, `#fbbf24`, `#ff9e9e` | Level swatches in the director message composer only (info / warning / penalty, what the driver's phone shows). Not status, not destructive. |
 
 Rules:
 - Only **one** solid `primary` element per group (the most important action or the active state).
@@ -142,7 +143,7 @@ Works with any spacing utility (`p-gutter-lg`, `gap-gutter-md`, `px-page`). The 
 
 Don't invent new spans without a content-size reason. Use spans from `3 | 4 | 5 | 7 | 12`.
 
-**Director page** (`/control/director`) is the exception: no `AppBackground`/`TopBar`/`PageContainer`/`Grid`. Full-window `bg-surface`, a letterboxed `bg-surface-container` canvas box holding the scaled Modern overlay (`ScaledMirror`), and a **non-scaled control layer** over that box (`pointer-events-none`; each control adds `pointer-events-auto`, positioned at canvas coords × `useMirrorScale()` or by `left-1/2`/`top-1/2` centring). Its composites are built only from `ui/` primitives — `CameraBar` (`GlassCard` + `Button` primary/ghost), `PanelGrid` (custom tile buttons + `StatusDot`), `PickPrompt` (`StatusDot` + `Keycap`, `waiting` colour), `PanelToggleBox` (`ToggleSwitch`; `after` slot for controls in the same strip), `StandingsColumnSwitch` (compact `SegmentedControl` tone `neutral` size `sm`, or a native `<select>` on mirrors under 1240px wide; race mode only) — plus a bottom-left notice toast. Never style the overlay itself from here.
+**Director page** (`/control/director`) is the exception: no `AppBackground`/`TopBar`/`PageContainer`/`Grid`. Full-window `bg-surface`, a letterboxed `bg-surface-container` canvas box holding the scaled Modern overlay (`ScaledMirror`), and a **non-scaled control layer** over that box (`pointer-events-none`; each control adds `pointer-events-auto`, positioned at canvas coords × `useMirrorScale()` or by `left-1/2`/`top-1/2` centring). Its composites are built only from `ui/` primitives — `CameraBar` (`GlassCard` + `Button` primary/ghost), `PanelGrid` (custom tile buttons + `StatusDot`), `PickPrompt` (`StatusDot` + `Keycap`, `waiting` colour), `PanelToggleBox` (`ToggleSwitch`; `after` slot for controls in the same strip), `StandingsColumnSwitch` (compact `SegmentedControl` tone `neutral` size `sm`, or a native `<select>` on mirrors under 1240px wide; race mode only), `MessageComposer` (bottom-left; collapsed ghost `Button` in a `GlassCard`, expanded 360px `GlassCard` with `CardHeader`, neutral `SegmentedControl`, compact `aria-pressed` recipient chips, `inputClasses` textarea, one primary `Send`) — plus a bottom-left notice toast. Never style the overlay itself from here.
 
 ## Glass surfaces
 
@@ -275,7 +276,7 @@ Sizes: `sm` = top bar (label-md), `md` = default (label-lg), `lg` = full-width c
 | `Icon` | Inline SVG icon (no icon font is loaded) | `name`, `size?` (default 18) |
 | `cx`, `focusRing`, `stateTransition` | Class helpers | — |
 
-Icon names: `close`, `person`, `personAdd`, `group`, `search`, `map`, `route`, `block`, `arrowBack`, `arrowForward`, `openInNew`, `plus`, `check`, `chevronDown`, `upload`. Add a new icon to `ui/Icon.tsx` only when needed; don't change existing paths.
+Icon names: `close`, `person`, `personAdd`, `group`, `search`, `map`, `route`, `block`, `arrowBack`, `arrowForward`, `openInNew`, `plus`, `check`, `chevronDown`, `upload`, `message`. Add a new icon to `ui/Icon.tsx` only when needed; don't change existing paths.
 
 ### Usage rules
 

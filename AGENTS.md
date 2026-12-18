@@ -88,6 +88,7 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | `setInputTelemetry({visible?, driverId?})` | `POST /overlay/input-telemetry` | Toggle the Modern input telemetry trace (0–1 driver) |
 | `setFocus(driverId)` | `POST /overlay/focus` | Body `{driverId}` (number or `null`): the driver the camera now focuses, stored as `overlayState.focus`; the director page posts it on every focus |
 | `directorCommand(key)` | `POST /director-command` | Body `{key}`, single char; relay taps that PS5 key (focus position / camera). 200 `{ok,key}`, 400 bad key, 503 `"serial not connected"` |
+| `sendMessage(level, body, to)` | `POST /messages` | Director message to drivers' phone app. Body `{level, body, to}`: `level` `MessageLevel` (`info` \| `warning` \| `penalty`), `body` trimmed, 1–`MAX_MESSAGE_LENGTH` (200) chars, `to` `"all"` or driver IDs. 200 `SendMessageResponse` `{ok, message: DriverMessage, delivered: number[], offline: number[]}`, 400 `{ok:false, error}` |
 | `wsUrl()` | — | WebSocket URL = base + `/overlay` |
 
 ## Key code patterns
@@ -114,6 +115,7 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | `OverlayState` | Panel visibility: `standings`, `sector`, `carTelemetry`, `driverShowcase`, `driverTelemetry`, `trackMap`, `fuelCompare?`, `inputTelemetry?` (each with `visible` + optional driver IDs; the optional ones missing → hidden), and `focus?: {driverId}` (not a panel: the camera's focused driver, set by the director page; missing/null → leader). `standings` also has `source?: StandingsSource` and `column?: StandingsColumn` — missing → `DEFAULT_STANDINGS_SOURCE` (`"game"`) / `DEFAULT_STANDINGS_COLUMN` (`"gap"`) |
 | `StandingsColumn` | `'gap' \| 'fuel' \| 'topSpeed' \| 'bestLap' \| 'pitStops'`; `DEFAULT_STANDINGS_COLUMN = 'gap'` |
 | `OverlayData` | Aggregated: `session`, `roster`, `raceState`, `drivers: Record<number, DriverState>`, `focusedId` (leader), `overlayState` |
+| `MessageLevel` / `DriverMessage` / `MessageTarget` / `SendMessageResponse` | Director messages: `'info' \| 'warning' \| 'penalty'`; `{id, level, body, sentAt}`; `"all" \| number[]`; `{ok, message, delivered, offline}`. `MAX_MESSAGE_LENGTH = 200` |
 
 ## Utilities (`src/lib/utils.ts`)
 
@@ -255,6 +257,7 @@ Live, clickable mirror of `/overlay/modern` for the race director; drives the PS
 - **Standings column switch** (`StandingsColumnSwitch`, Standings box's `after`): rendered only in race/endurance (`isRaceLike`), shows the server's `standings.column`, calls `panels.setStandingsColumn` (error → notice). Compact `SegmentedControl` with the shared `STANDINGS_COLUMNS` labels when the mirror is ≥ 1240px wide (`SEGMENTED_MIN_MIRROR_WIDTH`, so it clears the CameraBar), else a native `<select>` of the same options.
 - **Sync**: the mirror always renders the server's `overlayState` (`/control` toggles show up). Server hiding fuel compare ends the fuel pick; server changing fuel drivers while idle is adopted; any exclusive panel going on air ends a pending sector/battle pick. REST calls in the pick machine run through one serial queue.
 - **Modern opt-in props**: `Modern` → `Leaderboard` take optional `onLeaderboardRowClick(driverId, position, e)` (→ `onRowClick`) and `highlightedDriverId`. Absent → overlay renders exactly as before (no cursor, handler, highlight). `onLeaderboardRowClick` must be referentially stable — `Leaderboard` is `memo`'d with `sameEntries`, which compares both props (`useDirectorActions` uses a latest-value ref). Add any new Leaderboard prop to `sameEntries` too.
+- **Message composer** (`MessageComposer`, last child of the bottom-left stack, under the notice / "Connecting…"): collapsed `Message` button → 360px `GlassCard` ("Message drivers", ✕). Level `SegmentedControl` INFO / WARNING / PENALTY with swatches (`message-info` / `message-warning` / `message-penalty` tokens), recipient chips (`All` exclusive with drivers; roster name + connected dot; multi-select), textarea (`maxLength` 200, live counter). Recipients seed from the focused driver (else All) on open until the director picks; Enter sends, Shift+Enter newline; Send disabled when blank, no recipients or in flight. Penalty to All → `ConfirmDialog` (error stays in the dialog). Success clears the body (level + recipients kept) and posts `Sent to <name> / N drivers / All` + `· not delivered: <names>` for `offline`; failure → error notice. Esc inside the panel collapses it and is stopped there, so it never cancels a pick. All state is component-local.
 
 ## Directory map
 
@@ -294,6 +297,7 @@ src/
       PickPrompt.tsx       → pending-pick banner under the camera bar
       PanelToggleBox.tsx   → standings / track map on-off box at the panel corner (`after` slot)
       StandingsColumnSwitch.tsx → race-only leaderboard column switch beside the Standings box
+      MessageComposer.tsx  → bottom-left message composer → `api.sendMessage` (see "Director page")
   components/overlays/stencil/
     index.tsx            → STStencil shell (SWITCH-based panel visibility)
     STStandings.tsx      → top-left, 400px, lap counter + driver order

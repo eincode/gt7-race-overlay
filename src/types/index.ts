@@ -283,5 +283,32 @@ export interface ApiError {
   error: string;
 }
 
+// ── Driver messages (director → drivers' phone app, via the relay) ─────────
+
+/** Severity of a director message; the phone app styles it by level. */
+export type MessageLevel = "info" | "warning" | "penalty";
+
+export interface DriverMessage {
+  id: string;
+  level: MessageLevel;
+  body: string;
+  /** Unix ms. */
+  sentAt: number;
+}
+
+/** Recipients of `POST /messages`: every roster driver, or these driver IDs. */
+export type MessageTarget = "all" | number[];
+
+/** 200 from `POST /messages`. `offline` = targeted drivers not connected (not delivered). */
+export interface SendMessageResponse {
+  ok: true;
+  message: DriverMessage;
+  delivered: number[];
+  offline: number[];
+}
+
+/** Longest message body the relay accepts (after trimming). */
+export const MAX_MESSAGE_LENGTH = 200;
+
 /** Longest session name the relay accepts (after trimming). */
 export const MAX_SESSION_NAME_LENGTH = 60;

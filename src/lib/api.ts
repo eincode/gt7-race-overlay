@@ -1,9 +1,12 @@
 import type {
   DriversListResponse,
   HealthResponse,
+  MessageLevel,
+  MessageTarget,
   RosterEntry,
   SessionMode,
   SessionResponse,
+  SendMessageResponse,
   StandingsColumn,
   StandingsSource,
   TrackMapData,
@@ -244,6 +247,20 @@ export const api = {
     return fetchJSON<{ ok: boolean; key?: string }>(`${baseUrl()}/director-command`, {
       method: "POST",
       body: JSON.stringify({ key }),
+    });
+  },
+
+  // ── Driver messages ──────────────────────────────────────────────────────
+
+  /**
+   * Send a director message to drivers' phone apps. `body` is trimmed here
+   * (relay accepts 1–MAX_MESSAGE_LENGTH chars); `to` is "all" or driver IDs.
+   * 400 rejects with the relay's `error`.
+   */
+  sendMessage(level: MessageLevel, body: string, to: MessageTarget): Promise<SendMessageResponse> {
+    return fetchJSON<SendMessageResponse>(`${baseUrl()}/messages`, {
+      method: "POST",
+      body: JSON.stringify({ level, body: body.trim(), to }),
     });
   },
 
