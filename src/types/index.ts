@@ -67,6 +67,12 @@ export interface OverlayState {
   fuelCompare?: { visible: boolean; driverIds: number[] };
   /** Optional until every relay server sends it; treat missing as hidden. */
   inputTelemetry?: { visible: boolean; driverId: number | null };
+  /**
+   * Driver the PS5 camera was last told to focus (set by the director page). Not a panel:
+   * the Modern track map draws this car's arrow red. Optional until every relay server sends it;
+   * missing or null → the leader.
+   */
+  focus?: { driverId: number | null };
 }
 
 /** Most cards the fuel comparison panel shows. */
@@ -98,6 +104,12 @@ export interface DriverTelemetry {
   steeringAngle?: number;
   /** Steering wheel rotation in radians. Optional until every relay server sends it. */
   wheelRotation?: number;
+  /**
+   * Map heading in radians: atan2(z, x) of the car's facing direction, 0 = world +X
+   * (screen right), positive towards +Z (screen down). The relay learns the car's
+   * forward axis from its rotation (friz-telemetry's heading.ts). Optional for older relays.
+   */
+  heading?: number;
 }
 
 export interface DerivedData {

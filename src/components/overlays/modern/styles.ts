@@ -866,11 +866,9 @@ export const trackMapColors = {
   sector: ACCENT_RED,
   /** Dark, so the start/finish line shows across the white road. */
   start: "#111114",
-  leaderLine: "rgba(255,255,255,0.7)",
-  tagFill: POSITION_CELL_FILL,
-  leaderFill: accentFill,
-  dot: "#ffffff",
-  dotStroke: "#000000",
+  /** Car arrows: white, the focused car's (else the leader's) ACCENT_RED (set in TrackMap), with a black outline to read over the road. */
+  car: "#ffffff",
+  carStroke: "#000000",
 };
 
 export const trackMapStyles = {

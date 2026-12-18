@@ -231,6 +231,14 @@ export const api = {
 
   // ── Director (PS5 remote via relay serial) ───────────────────────────────
 
+  /** Record the driver the camera now focuses (`null` clears it); the track map highlights it. */
+  setFocus(driverId: number | null): Promise<OkResponse> {
+    return fetchJSON<OkResponse>(`${baseUrl()}/overlay/focus`, {
+      method: "POST",
+      body: JSON.stringify({ driverId }),
+    });
+  },
+
   /** Send one director key (focus position or camera view) to the PS5 bridge. */
   directorCommand(key: string): Promise<{ ok: boolean; key?: string }> {
     return fetchJSON<{ ok: boolean; key?: string }>(`${baseUrl()}/director-command`, {

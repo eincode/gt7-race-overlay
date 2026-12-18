@@ -3,8 +3,9 @@
  * calls (`/director-command` keys + overlay REST) and keeps the driver
  * telemetry panel linked to the camera.
  *
- * - Leaderboard click (no pick pending, or Shift held): focus the driver and
- *   send its position key. Plain click while a pick is pending → `onPickClick`
+ * - Leaderboard click (no pick pending, or Shift held): focus the driver, send
+ *   its position key, and tell the relay (`overlayState.focus`, which the
+ *   Modern track map highlights). Plain click while a pick is pending → `onPickClick`
  *   (the pick machine, `usePickMachine`).
  * - Camera click: set `camera`, send its key.
  * - Telemetry linkage (`useEffect` below): Hood/Cockpit show driver telemetry
@@ -49,6 +50,9 @@ export function useDirectorActions(panels: OverlayPanels, onPickClick: PickClick
       }
       setFocusedDriverId(driverId);
       sendKey(key);
+      api.setFocus(driverId).catch((e: unknown) => {
+        postNotice("error", `Focus update failed: ${(e as Error).message || "network error"}`);
+      });
     },
     [postNotice, setFocusedDriverId, sendKey],
   );
