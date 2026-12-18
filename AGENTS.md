@@ -219,6 +219,13 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 - **Speed**: Raw `speed` is m/s — convert with `msToKmh()` (× 3.6) for display.
 - **Throttle/brake**: Raw values 0–255 — convert with `bytePct()` for 0–100% display.
 
+## Fastest lap notice (Modern)
+
+`FastestLap.tsx` + `useFastestLapNotice.ts`: automatic, no control panel toggle (also shows in the director mirror). When a driver sets a new **session-best** lap (fastest of anyone this session + mode, same reset key as `useSessionBestLaps`), a centred notice appears at the top of the canvas (`top: SCREEN_MARGIN`): purple `FASTEST LAP` box (`FASTEST_PURPLE`), flag + name, lap time, and a bar below with `LAP N` and the improvement over the previous session best (`-0.412`, omitted if there was none). Same header wipes as the leaderboard (`lapBoxWipe`, slide-from-behind, `barDropFromAbove`); stays `NOTICE_HOLD_MS` (7s), a newer one plays the old out first (`AnimatePresence mode="wait"`, keyed per notice).
+
+- **Lap gate**: only announced when set on lap ≥ `MIN_NOTICE_LAP` (3) — lap 1 isn't a flying lap, lap 2 is everyone's first flying lap (spam). Laps 1–2 still set the best to beat. The lap is the driver's own `lapCount − 1` in the frame `bestLaptime` improves (`lapCount` has already moved on).
+- **Detection**: a change in a driver's `telemetry.bestLaptime` seen between two state frames. A driver's first frame (overlay reload, late join) only sets the baseline, so reloading the OBS source never replays a notice. Personal bests that don't beat the session best are ignored.
+
 ## Input telemetry panel (Modern)
 
 `InputTelemetry.tsx` + `input-telemetry/`, driven by `overlayState.inputTelemetry` (`{visible, driverId}`, relay `POST /overlay/input-telemetry`). A solid black 820×168 strip with 20px rounded corners (`INPUT_PANEL_RADIUS`) and a drop shadow, lower centre (`bottom: SCREEN_MARGIN`), built from a reference design at 1080p ×4/3 (`inputStyles` / `INPUT_COLORS` in `styles.ts`); wipes in from the left (`shadowedBoxWipeFromLeft`: its clip reaches `INPUT_SHADOW_MARGIN` past the edges so the shadow isn't cut off), keyed by driver so a switch plays out the old panel and starts a fresh trace.
@@ -322,6 +329,7 @@ src/
     index.tsx            → Modern shell; builds leaderboard entries (race column / best lap)
     Leaderboard.tsx      → leaderboard rows (`LeaderboardEntry`, memo'd with `sameEntries`)
     InputTelemetry.tsx   → input trace panel (see "Input telemetry panel"); parts in input-telemetry/
+    FastestLap.tsx       → top-centre fastest lap notice (see "Fastest lap notice"); detection in useFastestLapNotice.ts
     TrackMap.tsx         → top-right track map: an arrow per car (no name tags; `overlayState.focus` driver red and drawn on top, else the leader) rotated to `telemetry.heading` (relay-computed, friz-telemetry's heading logic); centerline direction when the relay doesn't send it
     standingsDetail.ts   → formatDetail(): race-mode box text + unit per standings column; columnTitle(): header label
     WipeSwapText.tsx     → right-aligned text that wipes to its new value (leaderboard column title)

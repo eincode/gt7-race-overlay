@@ -1317,3 +1317,102 @@ export function inputShiftLightStyle(lit: boolean, color: string): CSSProperties
     boxShadow: lit ? `0 0 6px ${color}` : "none",
   };
 }
+
+// ── Fastest lap notice ──────────────────────────────────────────────────────
+
+const FASTEST_LAP_ROW_HEIGHT = 53;
+const FASTEST_LAP_BAR_HEIGHT = 35;
+const FASTEST_LAP_NAME_MAX_WIDTH = 560;
+const FASTEST_LAP_TIME_WIDTH = 171;
+
+export const fastestLapStyles = {
+  panel: {
+    position: "absolute",
+    top: SCREEN_MARGIN,
+    // Centred with auto margins: motion owns `transform` on its elements.
+    left: 0,
+    right: 0,
+    margin: "0 auto",
+    width: "fit-content",
+    display: "flex",
+    flexDirection: "column",
+    gap: LEADERBOARD_ROW_GAP,
+    color: "#fff",
+  },
+  row: {
+    display: "flex",
+    gap: LEADERBOARD_ROW_GAP,
+    height: FASTEST_LAP_ROW_HEIGHT,
+  },
+  /** Purple "FASTEST LAP" box, the purple of a fastest sector. */
+  label: {
+    ...box,
+    height: "100%",
+    flexShrink: 0,
+    padding: "0 24px",
+    background: FASTEST_PURPLE,
+    borderRadius: RADIUS,
+    fontSize: 21,
+    fontWeight: 700,
+    letterSpacing: "0.08em",
+  },
+  /** Holds a box, hiding it until it slides past the previous box's edge. */
+  slot: {
+    minWidth: 0,
+    overflow: "hidden",
+  },
+  nameBox: {
+    height: "100%",
+    display: "flex",
+    alignItems: "center",
+    gap: 13,
+    maxWidth: FASTEST_LAP_NAME_MAX_WIDTH,
+    padding: "0 24px",
+    boxSizing: "border-box",
+    background: DARK_FILL,
+    borderRadius: RADIUS,
+  },
+  flag: {
+    width: 36,
+    height: 24,
+    flexShrink: 0,
+    borderRadius: 3,
+    objectFit: "cover",
+  },
+  name: {
+    fontSize: 24,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.02em",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  timeBox: {
+    height: "100%",
+    width: FASTEST_LAP_TIME_WIDTH,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background: POSITION_CELL_FILL,
+    borderRadius: RADIUS,
+    color: FASTEST_PURPLE,
+    fontSize: 28,
+    fontWeight: 700,
+    fontVariantNumeric: "tabular-nums",
+  },
+  /** "LAP 5 · -0.412" under the row, like the battle label bar. */
+  bar: {
+    height: FASTEST_LAP_BAR_HEIGHT,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 13,
+    background: BATTLE_LABEL_FILL,
+    borderRadius: RADIUS,
+    fontSize: 17,
+    fontWeight: 700,
+    letterSpacing: "0.08em",
+    fontVariantNumeric: "tabular-nums",
+  },
+} satisfies Record<string, CSSProperties>;
