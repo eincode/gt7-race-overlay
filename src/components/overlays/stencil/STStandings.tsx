@@ -7,8 +7,9 @@ import {
   useSessionBestLaps,
   useStandingsSnapshot,
 } from "../../../hooks/useStandings";
-import { createRosterLookup, fmtTrackName, formatLap } from "../../../lib/utils";
-import { DEFAULT_STANDINGS_SOURCE, type OverlayData } from "../../../types";
+import { createRosterLookup, fmtDuration, fmtTrackName, formatLap } from "../../../lib/utils";
+import { DEFAULT_STANDINGS_SOURCE, isRaceLike, type OverlayData } from "../../../types";
+import { useEnduranceCountdown } from "../modern/useEnduranceCountdown";
 import { Badge } from "./Badge";
 import { chequered, clip, FONT, panelMotion, ST, stripes } from "./tokens";
 
@@ -30,7 +31,10 @@ export function STStandings({ state, isVisible }: Props) {
 
   const rosterById = createRosterLookup(roster);
   const trackName = fmtTrackName(trackId);
-  const isRace = mode === "race";
+  const isRace = isRaceLike(mode);
+  const isEndurance = mode === "endurance";
+  // Endurance: time left (ticking between frames) replaces the lap count.
+  const timeLeftMs = useEnduranceCountdown(raceState.endurance?.remainingMs ?? 0, raceState.endurance?.started ?? false);
   const isFinalLap = isRace && phase === "finalLap";
   const isChequered = isRace && phase === "finished";
 
@@ -153,8 +157,10 @@ export function STStandings({ state, isVisible }: Props) {
                   ? "FINISH"
                   : isFinalLap
                     ? "FINAL LAP"
-                    : `LAP ${String(lap).padStart(2, "0")}`}
-              {isRace && !isChequered && !isFinalLap && totalLaps > 0 && (
+                    : isEndurance
+                      ? fmtDuration(timeLeftMs)
+                      : `LAP ${String(lap).padStart(2, "0")}`}
+              {isRace && !isEndurance && !isChequered && !isFinalLap && totalLaps > 0 && (
                 <span
                   style={{
                     color: ST.inkVeryDim,

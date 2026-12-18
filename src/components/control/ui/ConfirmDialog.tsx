@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Modal } from "./Overlay";
 
@@ -7,7 +7,9 @@ import { Modal } from "./Overlay";
  * confirm. `tone="destructive"` uses the solid red `confirm` button;
  * `tone="primary"` uses `primary`. Focus lands on Cancel; Escape, backdrop
  * and ✕ cancel (ignored while `busy`). An `error` is shown inline and the
- * dialog stays open so the action can be retried.
+ * dialog stays open so the action can be retried. `children` renders under
+ * the message (e.g. a field the action needs); `confirmDisabled` holds the
+ * confirm button until that input is valid.
  */
 export function ConfirmDialog({
   open,
@@ -18,6 +20,8 @@ export function ConfirmDialog({
   tone = "primary",
   busy = false,
   error,
+  confirmDisabled = false,
+  children,
   onConfirm,
   onCancel,
 }: {
@@ -30,6 +34,8 @@ export function ConfirmDialog({
   tone?: "destructive" | "primary";
   busy?: boolean;
   error?: string | null;
+  confirmDisabled?: boolean;
+  children?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -58,7 +64,7 @@ export function ConfirmDialog({
           <Button
             variant={tone === "destructive" ? "confirm" : "primary"}
             onClick={onConfirm}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             aria-busy={busy || undefined}
           >
             {busy ? (busyLabel ?? (tone === "destructive" ? "Deleting…" : "Switching…")) : confirmLabel}
@@ -67,6 +73,7 @@ export function ConfirmDialog({
       }
     >
       <p className="font-body text-body-md text-on-surface-muted">{message}</p>
+      {children}
       {error && (
         <p role="alert" className="font-body text-body-sm text-destructive">
           {error}

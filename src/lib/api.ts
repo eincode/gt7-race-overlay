@@ -113,10 +113,17 @@ export const api = {
 
   // ── Session mode ─────────────────────────────────────────────────────────
 
-  setMode(mode: SessionMode): Promise<{ ok: boolean; mode: SessionMode }> {
+  /**
+   * `durationMinutes` (whole number, 1–MAX_ENDURANCE_MINUTES) is required for endurance.
+   * Sending endurance again while already in endurance only changes the duration (no reset).
+   */
+  setMode(
+    mode: SessionMode,
+    durationMinutes?: number,
+  ): Promise<{ ok: boolean; mode: SessionMode; enduranceDurationMs?: number | null }> {
     return fetchJSON(`${baseUrl()}/session/mode`, {
       method: "POST",
-      body: JSON.stringify({ mode }),
+      body: JSON.stringify(mode === "endurance" ? { mode, durationMinutes } : { mode }),
     });
   },
 

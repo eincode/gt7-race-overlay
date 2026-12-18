@@ -130,6 +130,8 @@ export const S = {
     paddingLeft: 11,
   },
   counterNum: largeNumber,
+  /** Endurance countdown in the counter slot: tabular digits so the box doesn't jitter as they tick. */
+  counterTime: { ...largeNumber, fontVariantNumeric: "tabular-nums" },
   /** Title of the value column below it ("INTERVAL", "FUEL"…), right-aligned and sized like the values. */
   columnTitle: {
     position: "relative",

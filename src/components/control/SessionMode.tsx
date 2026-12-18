@@ -1,25 +1,38 @@
 import { Fragment, useState } from "react";
 import { api } from "../../lib/api";
-import { fmtTimestamp } from "../../lib/utils";
-import type { Session, SessionMode as SessionModeType } from "../../types";
+import { fmtDuration, fmtTimestamp } from "../../lib/utils";
+import type { EnduranceState, Session, SessionMode as SessionModeType } from "../../types";
 import { Button, ConfirmDialog, GlassCard, MetaItem, SegmentedControl, VerticalDivider, type SegmentOption } from "./ui";
-import { useModeChange } from "./useModeChange";
+import { useModeChange, type ModeChangedHandler } from "./useModeChange";
 
 const MODES: SegmentOption<SessionModeType>[] = [
   { value: "race", label: "Race" },
+  { value: "endurance", label: "Endurance" },
   { value: "qualifying", label: "Qualifying" },
   { value: "practice", label: "Practice" },
 ];
 
-/** Session mode card: Race / Qualifying / Practice switch (confirmed). */
+/**
+ * Session mode card: Race / Endurance / Qualifying / Practice switch
+ * (confirmed). In endurance it also shows the duration, the live remaining
+ * time (from the WS `raceState.endurance`) and an "Edit duration" action.
+ */
 export function SessionMode({
   session,
+  endurance,
   onModeChanged,
 }: {
   session: Session;
-  onModeChanged: (mode: SessionModeType) => void;
+  /** Live endurance timer, null when unknown or outside endurance. */
+  endurance: EnduranceState | null;
+  onModeChanged: ModeChangedHandler;
 }) {
-  const { request, busy, dialog } = useModeChange(session.mode, onModeChanged);
+  const { request, editDuration, busy, dialog } = useModeChange(
+    session.mode,
+    onModeChanged,
+    session.enduranceDurationMs,
+  );
+  const durationMs = endurance?.durationMs ?? session.enduranceDurationMs ?? null;
 
   return (
     <GlassCard>
@@ -32,6 +45,21 @@ export function SessionMode({
         onChange={request}
         disabled={busy}
       />
+      {session.mode === "endurance" && (
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-hairline pt-4">
+          <div className="flex items-center gap-8">
+            <MetaItem label="Duration" value={durationMs !== null ? fmtDuration(durationMs) : "—"} />
+            <VerticalDivider tall />
+            <MetaItem
+              label="Remaining"
+              value={!endurance ? "—" : endurance.started ? fmtDuration(endurance.remainingMs) : "Not started"}
+            />
+          </div>
+          <Button variant="ghost" size="sm" onClick={editDuration} disabled={busy}>
+            Edit duration
+          </Button>
+        </div>
+      )}
       {dialog}
     </GlassCard>
   );

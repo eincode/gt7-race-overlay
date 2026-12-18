@@ -16,7 +16,7 @@ import { StatusIndicator, cx } from "../components/control/ui";
 import { useOverlayPanels } from "../components/control/useOverlayPanels";
 import { useOverlayWS } from "../hooks/useOverlayWS";
 import { createRosterLookup } from "../lib/utils";
-import { DEFAULT_STANDINGS_COLUMN } from "../types";
+import { DEFAULT_STANDINGS_COLUMN, isRaceLike } from "../types";
 
 /** Panel top-left corners on the 2560×1440 Modern canvas. */
 const STANDINGS_CORNER = { x: 53, y: 53 };
@@ -53,8 +53,8 @@ function DirectorView() {
           checked={state.overlayState.standings.visible}
           onToggle={panels.setStandingsVisible}
           after={
-            // Column only switches in race mode; reflects the server's value.
-            state.raceState.mode === "race" && (
+            // Column only switches in race/endurance; reflects the server's value.
+            isRaceLike(state.raceState.mode) && (
               <StandingsColumnSwitch
                 value={state.overlayState.standings.column ?? DEFAULT_STANDINGS_COLUMN}
                 onChange={panels.setStandingsColumn}

@@ -1,17 +1,21 @@
-import type { Session, SessionMode } from "../../types";
+import type { EnduranceState, Session } from "../../types";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { SessionInfo, SessionMode as SessionModeCard } from "./SessionMode";
 import { SessionTrack } from "./SessionTrack";
 import { Grid, PageContainer, PageTitle } from "./ui";
+import type { ModeChangedHandler } from "./useModeChange";
 
 export function SessionPage({
   session,
+  endurance,
   onModeChanged,
   onTrackChanged,
   onDelete,
 }: {
   session: Session;
-  onModeChanged: (mode: SessionMode) => void;
+  /** Live endurance timer from the WS state; null when unknown or outside endurance. */
+  endurance: EnduranceState | null;
+  onModeChanged: ModeChangedHandler;
   onTrackChanged: (trackId: string) => void;
   onDelete: () => void;
 }) {
@@ -20,7 +24,7 @@ export function SessionPage({
       <PageTitle>Session</PageTitle>
       <Grid>
         <div className="flex flex-col gap-4 lg:col-span-7">
-          <SessionModeCard session={session} onModeChanged={onModeChanged} />
+          <SessionModeCard session={session} endurance={endurance} onModeChanged={onModeChanged} />
           <SessionTrack
             trackId={session.trackId ?? ""}
             onTrackChanged={onTrackChanged}

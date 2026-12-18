@@ -4,7 +4,15 @@ import { fmtTrackName, formatLap } from "../../../../lib/utils";
 import { carName } from "../car";
 import { ResultsBoard, type ResultRow } from "./ResultsBoard";
 
-/** /result/race: classification in the relay's standingsV2 order. */
+/** Endurance length for the info line: "1H 00M", "2H 30M", "45M". */
+function fmtHoursMinutes(ms: number): string {
+  const totalMin = Math.round(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return h > 0 ? `${h}H ${String(m).padStart(2, "0")}M` : `${m}M`;
+}
+
+/** /result/race: classification in the relay's standingsV2 order (endurance too). */
 export default function RaceResults() {
   const { state } = useOverlayWS();
   const { roster, drivers, raceState, standingsV2 } = state;
@@ -50,7 +58,19 @@ export default function RaceResults() {
   }, [drivers, roster, standingsV2]);
 
   const track = fmtTrackName(raceState.trackId);
-  const info = raceState.totalLaps > 0 ? `${track} · ${raceState.totalLaps} LAPS` : track;
+  const { endurance } = raceState;
+  const info = endurance
+    ? `${track} · ${fmtHoursMinutes(endurance.durationMs)}`
+    : raceState.totalLaps > 0
+      ? `${track} · ${raceState.totalLaps} LAPS`
+      : track;
 
-  return <ResultsBoard title="RACE RESULTS" info={info} timeTitle="TOTAL TIME" rows={rows} />;
+  return (
+    <ResultsBoard
+      title={endurance ? "ENDURANCE RESULTS" : "RACE RESULTS"}
+      info={info}
+      timeTitle="TOTAL TIME"
+      rows={rows}
+    />
+  );
 }

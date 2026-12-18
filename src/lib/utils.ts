@@ -99,3 +99,12 @@ export function formatLap(seconds: number): string {
   const rest = seconds - m * 60;
   return `${m}:${rest < 10 ? "0" : ""}${rest.toFixed(3)}`;
 }
+
+/** Countdown text for an endurance timer: "H:MM:SS" (or "M:SS" under an hour). */
+export function fmtDuration(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}

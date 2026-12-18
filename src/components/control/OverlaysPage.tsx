@@ -198,8 +198,9 @@ export function OverlaysPage({
   busy: PanelKey | null;
   error: string | null;
   standingsSource: StandingsSource;
-  /** Leaderboard right-hand column; only switchable in race mode. */
+  /** Leaderboard right-hand column; only switchable in race/endurance. */
   standingsColumn: StandingsColumn;
+  /** Race or endurance (`isRaceLike`). */
   isRace: boolean;
   onSlotClick: (panelKey: PanelKey, tag: string) => void;
   onToggle: (panelKey: PanelKey) => void;
@@ -262,13 +263,13 @@ export function OverlaysPage({
                         {!isRace && (
                           <span
                             className="font-body text-label-sm text-on-surface-dim"
-                            title="The column can only be switched in race mode"
+                            title="The column can only be switched in race or endurance mode"
                           >
-                            Race mode only
+                            Race/endurance only
                           </span>
                         )}
                       </div>
-                      <div title={isRace ? undefined : "Race mode only"}>
+                      <div title={isRace ? undefined : "Race/endurance only"}>
                         <SegmentedControl
                           options={STANDINGS_COLUMNS}
                           value={standingsColumn}

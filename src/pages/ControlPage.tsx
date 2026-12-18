@@ -5,6 +5,7 @@ import { useOverlayWS } from "../hooks/useOverlayWS";
 import {
   DEFAULT_STANDINGS_COLUMN,
   DEFAULT_STANDINGS_SOURCE,
+  isRaceLike,
   type RosterEntry,
   type Session,
 } from "../types";
@@ -83,22 +84,26 @@ export function ControlPage() {
   );
 
   const handleModeChanged = useCallback(
-    (mode: Session["mode"]) =>
-      setSession((prev) => (prev ? { ...prev, mode } : null)),
+    (mode: Session["mode"], enduranceDurationMs: number | null) =>
+      setSession((prev) => (prev ? { ...prev, mode, enduranceDurationMs } : null)),
     [],
   );
 
   // The REST session is fetched once on mount; the relay's live mode comes from
   // the WS state frames (it can change from another client or a relay restart),
   // so once one has arrived its mode wins — same source as the Column control.
+  // Likewise the endurance duration from `raceState.endurance` (when sent).
   const liveMode = hasState ? wsState.raceState.mode : null;
-  const liveSession = useMemo(
-    () =>
-      session && liveMode && session.mode !== liveMode
-        ? { ...session, mode: liveMode }
-        : session,
-    [session, liveMode],
-  );
+  const liveEndurance = hasState ? (wsState.raceState.endurance ?? null) : null;
+  const liveDurationMs = liveEndurance?.durationMs ?? null;
+  const liveSession = useMemo(() => {
+    if (!session || !liveMode) return session;
+    const enduranceDurationMs =
+      liveMode !== "endurance" ? null : (liveDurationMs ?? session.enduranceDurationMs ?? null);
+    return session.mode !== liveMode || session.enduranceDurationMs !== enduranceDurationMs
+      ? { ...session, mode: liveMode, enduranceDurationMs }
+      : session;
+  }, [session, liveMode, liveDurationMs]);
 
   const photos = useMemo(() => rosterPhotos(session?.roster ?? []), [session]);
 
@@ -271,7 +276,7 @@ export function ControlPage() {
               error={error}
               standingsSource={panels.standings.source ?? DEFAULT_STANDINGS_SOURCE}
               standingsColumn={panels.standings.column ?? DEFAULT_STANDINGS_COLUMN}
-              isRace={wsState.raceState.mode === "race"}
+              isRace={isRaceLike(wsState.raceState.mode)}
               onSlotClick={(panelKey, tag) => setPicker({ panelKey, tag })}
               onToggle={togglePanel}
               onStandingsSourceChange={setStandingsSource}
@@ -294,6 +299,7 @@ export function ControlPage() {
           {activeNav === "session" && (
             <SessionPage
               session={liveSession}
+              endurance={liveEndurance}
               onModeChanged={handleModeChanged}
               onTrackChanged={(trackId) =>
                 setSession((prev) => (prev ? { ...prev, trackId } : null))

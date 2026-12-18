@@ -248,7 +248,7 @@ Sizes: `sm` = top bar (label-md), `md` = default (label-lg), `lg` = full-width c
 | --- | --- | --- |
 | `Modal` | Centred dialog (track selector, layout selector) | `open`, `onClose`, `title`, `subtitle?`, `onBack?`, `backLabel?`, `footer?`, `size?` `sm` 448px / `md` 768px / `lg` 1024px |
 | `Drawer` | Right-side 440px dialog (driver picker) | same as `Modal`, no `size` |
-| `ConfirmDialog` | `Modal size="sm"` asking before a destructive or session-wide change | `open`, `title`, `message`, `confirmLabel`, `busyLabel?`, `tone?` `destructive` (solid red `confirm` button) / `primary`, `busy?`, `error?`, `onConfirm`, `onCancel` |
+| `ConfirmDialog` | `Modal size="sm"` asking before a destructive or session-wide change | `open`, `title`, `message`, `confirmLabel`, `busyLabel?`, `tone?` `destructive` (solid red `confirm` button) / `primary`, `busy?`, `error?`, `confirmDisabled?`, `children?` (input under the message, e.g. the endurance Hours/Minutes fields), `onConfirm`, `onCancel` |
 | `useEscapeKey` | Escape-to-close for custom popovers | `(onClose, active?)` |
 
 ### Rows and lists

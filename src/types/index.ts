@@ -1,5 +1,13 @@
 export type SessionStatus = "waiting" | "racing" | "finished";
-export type SessionMode = "race" | "qualifying" | "practice";
+export type SessionMode = "race" | "qualifying" | "practice" | "endurance";
+
+/** Modes that run as a race: rank by distance, gaps in time, pit tracking, race-only leaderboard columns. */
+export function isRaceLike(mode: SessionMode): boolean {
+  return mode === "race" || mode === "endurance";
+}
+
+/** Longest endurance duration the relay accepts, in minutes (24 h). */
+export const MAX_ENDURANCE_MINUTES = 1440;
 export type SectorStatus = "purple" | "green" | "red" | "neutral";
 
 export interface RosterEntry {
@@ -19,6 +27,8 @@ export interface Session {
   /** Layout id of the active track; switch it with `POST /session/track`. */
   trackId: string;
   createdAt: number;
+  /** Endurance duration in ms while in endurance mode, else null. Optional until every relay sends it. */
+  enduranceDurationMs?: number | null;
 }
 
 // ── Overlay panel visibility (server-driven) ────────────────────────────────
@@ -117,7 +127,11 @@ export interface DriverState {
   derived: DerivedData;
 }
 
-/** finished = chequered flag: the first driver has crossed the line. Always "racing" outside race mode. */
+/**
+ * finished = chequered flag: the first driver has crossed the line. Always "racing" outside race/endurance.
+ * In endurance: "racing" while time is left, "finalLap" once the timer hits 0 and nobody has finished,
+ * "finished" once anyone has crossed the line after the timer ran out.
+ */
 export type RacePhase = "racing" | "finalLap" | "finished";
 
 export interface RaceState {
@@ -129,6 +143,16 @@ export interface RaceState {
   phase: RacePhase;
   dayProgression: number;
   order: number[];
+  /** Endurance timer; null (or missing, on older relays) outside endurance mode. */
+  endurance?: EnduranceState | null;
+}
+
+export interface EnduranceState {
+  durationMs: number;
+  /** Time left, never below 0. Equals durationMs until the clock starts. */
+  remainingMs: number;
+  /** The clock starts when the first driver crosses the line for the first time (lap 0 → 1). */
+  started: boolean;
 }
 
 // ── WebSocket message shapes ────────────────────────────────────────────────

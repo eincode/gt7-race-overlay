@@ -10,7 +10,7 @@ import {
   buttonClasses,
   type Status,
 } from "./ui";
-import { useModeChange } from "./useModeChange";
+import { useModeChange, type ModeChangedHandler } from "./useModeChange";
 
 export type NavKey = "overlays" | "drivers" | "session";
 
@@ -26,6 +26,7 @@ const MODE_LABEL: Record<SessionMode, string> = {
   practice: "Practice",
   qualifying: "Qualifying",
   race: "Race",
+  endurance: "Endurance",
 };
 
 /** Relay host shown in the setup bar, e.g. `localhost:3000`. */
@@ -69,20 +70,22 @@ function ModeActions({
   onModeChanged,
 }: {
   session: Session;
-  onModeChanged: (mode: SessionMode) => void;
+  onModeChanged: ModeChangedHandler;
 }) {
   const mode = session.mode;
-  const { request, busy, dialog } = useModeChange(mode, onModeChanged);
+  const { request, busy, dialog } = useModeChange(mode, onModeChanged, session.enduranceDurationMs);
 
   const buttons: { label: string; mode: SessionMode }[] =
     mode === "practice"
       ? [
           { label: "Move to qualifying", mode: "qualifying" },
           { label: "Move to race", mode: "race" },
+          { label: "Move to endurance", mode: "endurance" },
         ]
       : mode === "qualifying"
         ? [
             { label: "Move to race", mode: "race" },
+            { label: "Move to endurance", mode: "endurance" },
             { label: "Back to practice", mode: "practice" },
           ]
         : [{ label: "Back to practice", mode: "practice" }];
@@ -120,7 +123,7 @@ export function SessionTopBar({
   activeNav: NavKey;
   onNavChange: (key: NavKey) => void;
   overlayCount: { live: number; total: number };
-  onModeChanged: (mode: SessionMode) => void;
+  onModeChanged: ModeChangedHandler;
 }) {
   const status = SESSION_STATUS[session.status];
   const tabs: { key: NavKey; label: string; count?: string }[] = [

@@ -34,6 +34,7 @@ export function FuelCompare({ state, standings, fuelPerLap }: Props) {
   const { visible = false, driverIds = [] } = overlayState.fuelCompare ?? {};
   const shownIds = visible ? driverIds.slice(0, FUEL_COMPARE_MAX_DRIVERS) : [];
   const slots = useCardSlots(shownIds, CARD_RECENTER_DURATION);
+  // Needs a lap count, so race only: endurance (totalLaps 0, timed) leaves the row out.
   const showAtFinish = raceState.mode === "race" && raceState.totalLaps > 0;
 
   const cards = new Map<number, FuelCardData>();

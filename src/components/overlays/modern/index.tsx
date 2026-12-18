@@ -8,8 +8,8 @@ import {
 } from "../../../hooks/useStandings";
 import { useFuelPerLap } from "../../../hooks/useFuelPerLap";
 import { formatPitTime, usePitDisplay } from "../../../hooks/usePitDisplay";
-import { createRosterLookup } from "../../../lib/utils";
-import { DEFAULT_STANDINGS_COLUMN, DEFAULT_STANDINGS_SOURCE, type OverlayData } from "../../../types";
+import { createRosterLookup, fmtDuration } from "../../../lib/utils";
+import { DEFAULT_STANDINGS_COLUMN, DEFAULT_STANDINGS_SOURCE, isRaceLike, type OverlayData } from "../../../types";
 import { formatLap } from "../../../lib/utils";
 import {
   lapBoxWipe,
@@ -28,14 +28,18 @@ import { intervalDebugEnabled, intervalDebugReason } from "./intervalDebug";
 import { columnTitle, formatDetail } from "./standingsDetail";
 import { TrackMap } from "./TrackMap";
 import { RACE_NAME, S } from "./styles";
+import { useEnduranceCountdown } from "./useEnduranceCountdown";
 import { WipeSwapText } from "./WipeSwapText";
 
-/** Session label, and whether the "N of M" counter follows it in the red box. */
-function headerLabel({ mode, phase }: OverlayData["raceState"]) {
-  if (mode !== "race") return { label: mode.toUpperCase(), showCounter: false };
-  if (phase === "finished") return { label: "FINISH", showCounter: false };
-  if (phase === "finalLap") return { label: "FINAL LAP", showCounter: false };
-  return { label: "LAP", showCounter: true };
+/**
+ * Session label, and what follows it in the red box: the "N of M" lap counter
+ * (race), the time left (endurance), or nothing.
+ */
+function headerLabel({ mode, phase }: OverlayData["raceState"]): { label: string; counter: "laps" | "time" | null } {
+  if (!isRaceLike(mode)) return { label: mode.toUpperCase(), counter: null };
+  if (phase === "finished") return { label: "FINISH", counter: null };
+  if (phase === "finalLap") return { label: "FINAL LAP", counter: null };
+  return mode === "endurance" ? { label: "TIME", counter: "time" } : { label: "LAP", counter: "laps" };
 }
 
 export function Modern({
@@ -51,7 +55,9 @@ export function Modern({
 }) {
   const { roster, raceState, drivers, overlayState } = state;
   const { mode, lap, totalLaps, order } = raceState;
-  const isRace = mode === "race";
+  const isRace = isRaceLike(mode);
+  // Endurance: time left, ticking between frames (the full duration until the clock starts).
+  const timeLeftMs = useEnduranceCountdown(raceState.endurance?.remainingMs ?? 0, raceState.endurance?.started ?? false);
 
   // Order and gaps refresh together once a second, same as the stencil standings.
   // Shared with the telemetry panel so its position changes with the leaderboard.
@@ -109,7 +115,7 @@ export function Modern({
     };
   });
 
-  const { label, showCounter } = headerLabel(raceState);
+  const { label, counter } = headerLabel(raceState);
   const leaderboardExitDuration = leaderboardDuration(entries.length);
 
   return (
@@ -125,18 +131,24 @@ export function Modern({
               <div style={S.sessionRow}>
                 <motion.div custom={leaderboardExitDuration} variants={lapBoxWipe} style={S.session}>
                   <span style={S.lap}>{label}</span>
-                  {showCounter && (
+                  {counter && (
                     <div style={S.counterSlot}>
                       <motion.div
                         custom={leaderboardExitDuration}
                         variants={lapCounterSlideFromBehindLapBox}
                         style={S.counter}
                       >
-                        <span style={S.counterNum}>{lap}</span>
-                        {totalLaps > 0 && (
+                        {counter === "time" ? (
+                          <span style={S.counterTime}>{fmtDuration(timeLeftMs)}</span>
+                        ) : (
                           <>
-                            <span>of</span>
-                            <span style={S.counterNum}>{totalLaps}</span>
+                            <span style={S.counterNum}>{lap}</span>
+                            {totalLaps > 0 && (
+                              <>
+                                <span>of</span>
+                                <span style={S.counterNum}>{totalLaps}</span>
+                              </>
+                            )}
                           </>
                         )}
                       </motion.div>

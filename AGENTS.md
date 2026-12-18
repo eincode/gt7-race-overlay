@@ -78,7 +78,7 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | `createSession(roster, mode, trackId)` | `POST /session` | Create session (driver IDs assigned 1..n) |
 | `deleteSession()` | `DELETE /session` | Delete session, clears localStorage photos |
 | `getDrivers()` | `GET /drivers` | Driver list |
-| `setMode(mode)` | `POST /session/mode` | Change mode (Race/Qualifying/Practice) |
+| `setMode(mode, durationMinutes?)` | `POST /session/mode` | Change mode (Race/Endurance/Qualifying/Practice). `durationMinutes` (whole, 1–`MAX_ENDURANCE_MINUTES`) is required for endurance; posting endurance while already in endurance only changes the duration (no reset). Returns `{ok, mode, enduranceDurationMs}` |
 | `setStandings({visible?, source?, column?})` | `POST /overlay/standings` | Toggle standings; `source` `"game"` (default, orders by `standingsV2.position`) or `"inferred"` (orders by `raceState.order`); `column` `"gap"` (default) \| `"fuel"` \| `"topSpeed"` \| `"bestLap"` \| `"pitStops"` — the Modern leaderboard's right-hand box, race mode only (relay 400s any other value; see "Leaderboard column") |
 | `setSector({visible?, driverIds?})` | `POST /overlay/sector` | Toggle sector compare (0–2 drivers) |
 | `setCarTelemetry({visible?, driverIds?})` | `POST /overlay/car-telemetry` | Toggle car telemetry (0–2 drivers) |
@@ -101,14 +101,14 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | Type | Fields |
 |------|--------|
 | `SessionStatus` | `'waiting' \| 'racing' \| 'finished'` |
-| `SessionMode` | `'race' \| 'qualifying' \| 'practice'` |
+| `SessionMode` | `'race' \| 'qualifying' \| 'practice' \| 'endurance'`. Endurance = timed race: the clock starts when the first driver crosses the line (lap 0 → 1); once it runs out, every driver crossing the line is finished. `isRaceLike(mode)` (race \|\| endurance) gates race-only behaviour (ranking by distance, gaps, pits, Column switch). `MAX_ENDURANCE_MINUTES = 1440` |
 | `SectorStatus` | `'purple' \| 'green' \| 'red' \| 'neutral'` |
 | `RosterEntry` | `id: number`, `name: string`, `country: string` (ISO alpha-2) |
-| `Session` | `id`, `roster`, `status`, `mode`, `createdAt` |
+| `Session` | `id`, `roster`, `status`, `mode`, `trackId`, `createdAt`, `enduranceDurationMs?` (ms in endurance, else null; optional for older relays) |
 | `DriverTelemetry` | Raw GT7 data: `lapCount`, `speed` (m/s), `EngineRPM`, `minAlertRPM`, `maxAlertRPM`, `gears`, `currentGear`, `suggestedGear`, `throttle` (0–255), `brake` (0–255), `fuelLevel` (L), `fuelCapacity` (L), `tyreTemp` [FL,FR,RL,RR] (°C), `carCategory`, `carCode`, `bestLaptime` (ms), `lastLaptime` (ms), `currentLap` (ms), `RaceStartPosition`, `steeringAngle?` (optional, degrees), `wheelRotation?` (optional, radians) |
 | `DerivedData` | Server-computed: `rank`, `gapToLeader`, `gapToAhead`, `arcFraction`, `pitted`, `pitStops` (pit entries this session), `topSpeed?` (m/s, session max, 0 until seen; optional for older relays), `currentSector` (0-indexed), `sectors[]` (ms, 0 = incomplete), `sectorStatus[]`, `bestLapSectors[]` |
 | `DriverState` | `id`, `connected`, `lastSeen`, `telemetry: DriverTelemetry`, `derived: DerivedData` |
-| `RaceState` | `mode`, `trackId`, `sectorCount`, `lap`, `totalLaps`, `dayProgression`, `order: number[]` (driver IDs by position) |
+| `RaceState` | `mode`, `trackId`, `sectorCount`, `lap`, `totalLaps`, `phase`, `dayProgression`, `order: number[]` (driver IDs by position), `endurance?: {durationMs, remainingMs, started} \| null` (null/missing outside endurance; `remainingMs` = `durationMs` until `started`, never < 0). `phase`: `"racing"` \| `"finalLap"` \| `"finished"` — always `"racing"` outside race/endurance; in endurance `"finalLap"` once the timer hits 0 and nobody has finished, `"finished"` once anyone crosses the line after that |
 | `OverlayState` | Panel visibility: `standings`, `sector`, `carTelemetry`, `driverShowcase`, `driverTelemetry`, `trackMap`, `fuelCompare?`, `inputTelemetry?` (each with `visible` + optional driver IDs; the optional ones missing → hidden). `standings` also has `source?: StandingsSource` and `column?: StandingsColumn` — missing → `DEFAULT_STANDINGS_SOURCE` (`"game"`) / `DEFAULT_STANDINGS_COLUMN` (`"gap"`) |
 | `StandingsColumn` | `'gap' \| 'fuel' \| 'topSpeed' \| 'bestLap' \| 'pitStops'`; `DEFAULT_STANDINGS_COLUMN = 'gap'` |
 | `OverlayData` | Aggregated: `session`, `roster`, `raceState`, `drivers: Record<number, DriverState>`, `focusedId` (leader), `overlayState` |
@@ -125,6 +125,7 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | `tireTempColor(c)` | °C → OKLCH | 5-threshold: blue <65, cyan 65–84, green 85–104, amber 105–119, red ≥120 |
 | `fmtTrackName(slug)` | `"trial-mountain"` → `"TRIAL MOUNTAIN"` | |
 | `fmtTimestamp(ms)` | Unix ms → locale time string | |
+| `fmtDuration(ms)` | ms → `"H:MM:SS"` (`"M:SS"` under an hour) | Endurance countdown/duration; rounds up, clamps at 0 |
 | `fmtTimeOfDay(fraction)` | 0.0–1.0 → `"HH:MM"` | Day progression |
 | `categoryInfo(cat)` | category → `{color, text}` | GR1–GR4, GRX, N-class |
 | `createRosterLookup(roster)` | RosterEntry[] → `Record<id, RosterEntry>` | O(1) lookup by ID |
@@ -205,7 +206,7 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 
   Header (Modern): the race title box sits alone on top; below it a session row as wide as the leaderboard — a red session box spanning the driver boxes (text centred; label `LAP`/`FINAL LAP`/`FINISH`/mode, then `N of M` in race) and, over the value boxes (160px), a column title box at the values' text size (21px) (`columnTitle(isRace, column)` in `standingsDetail.ts`: `INTERVAL`, `FUEL`, `TOP SPEED`, `BEST LAP`, `PITS`; always `BEST LAP` outside a race). When the title text changes it wipes over like the value boxes (`WipeSwapText.tsx`, same variants as the pit timer wipe).
 
-  Controls: the Overlays tab Standings card has a **Column** `SegmentedControl` under Data source (labels from `STANDINGS_COLUMNS`, laid out 3 + 2 via a `className` grid override); outside race mode (`isRace` = `wsState.raceState.mode === "race"`) it is disabled with a "Race mode only" note. The director page has a switch next to the Standings toggle (see "Director page").
+  Controls: the Overlays tab Standings card has a **Column** `SegmentedControl` under Data source (labels from `STANDINGS_COLUMNS`, laid out 3 + 2 via a `className` grid override); outside race/endurance (`isRace` = `isRaceLike(wsState.raceState.mode)`) it is disabled with a "Race/endurance only" note. The director page has a switch next to the Standings toggle (see "Director page").
 - **Sector freeze**: `STCurrentSector` freezes times for 5s after driver B crosses a sector line. A = higher-standing driver, B = lower. Delta = B − A, green if B faster, red if slower.
 - **Gear shift indicator**: Gold up-arrow pulses when `suggestedGear > currentGear` AND RPM > `minAlertRPM`. Gear `0` displays as `"N"`.
 - **Steering angle**: Optional `steeringAngle` field. When absent, `STDriverTelemetry` shows centred neutral. Raw ±90° normalized to 0–100% L/R track.
@@ -249,7 +250,7 @@ Live, clickable mirror of `/overlay/modern` for the race director; drives the PS
   - Sector / Battle: click → focused driver is B, waiting for A; next plain click (≠ B) shows `[A, B]`. Button again / Esc cancels; on air, click hides + clears `driverIds`.
   - Sector, Battle, Fuel are mutually exclusive: while one is on air or picking, the other two are disabled with a hint. `PickPrompt` (under the camera bar) shows the pending pick + Esc hint.
 - **Standings / Track map**: `PanelToggleBox` (ToggleSwitch) pinned just above each panel's top-left canvas corner, visible whether the panel is shown or not. Its `after` prop puts extra controls in the same 28px strip, right of the box.
-- **Standings column switch** (`StandingsColumnSwitch`, Standings box's `after`): rendered only in race mode, shows the server's `standings.column`, calls `panels.setStandingsColumn` (error → notice). Compact `SegmentedControl` with the shared `STANDINGS_COLUMNS` labels when the mirror is ≥ 1240px wide (`SEGMENTED_MIN_MIRROR_WIDTH`, so it clears the CameraBar), else a native `<select>` of the same options.
+- **Standings column switch** (`StandingsColumnSwitch`, Standings box's `after`): rendered only in race/endurance (`isRaceLike`), shows the server's `standings.column`, calls `panels.setStandingsColumn` (error → notice). Compact `SegmentedControl` with the shared `STANDINGS_COLUMNS` labels when the mirror is ≥ 1240px wide (`SEGMENTED_MIN_MIRROR_WIDTH`, so it clears the CameraBar), else a native `<select>` of the same options.
 - **Sync**: the mirror always renders the server's `overlayState` (`/control` toggles show up). Server hiding fuel compare ends the fuel pick; server changing fuel drivers while idle is adopted; any exclusive panel going on air ends a pending sector/battle pick. REST calls in the pick machine run through one serial queue.
 - **Modern opt-in props**: `Modern` → `Leaderboard` take optional `onLeaderboardRowClick(driverId, position, e)` (→ `onRowClick`) and `highlightedDriverId`. Absent → overlay renders exactly as before (no cursor, handler, highlight). `onLeaderboardRowClick` must be referentially stable — `Leaderboard` is `memo`'d with `sameEntries`, which compares both props (`useDirectorActions` uses a latest-value ref). Add any new Leaderboard prop to `sameEntries` too.
 
@@ -267,16 +268,18 @@ src/
   components/control/    → control page views (see DESIGN.md)
     ui/                  → design-system primitives (GlassCard, Button, Modal, …)
     AppTopBar.tsx        → top bar (setup / session), nav tabs, mode actions
-    OverlaysPage.tsx     → panel cards (PanelCard, SlotCard); Standings card has Data source + Column (race only)
+    OverlaysPage.tsx     → panel cards (PanelCard, SlotCard); Standings card has Data source + Column (race/endurance only)
     standingsColumns.ts  → STANDINGS_COLUMNS labels (shared by Overlays tab + director)
     DriverPicker.tsx     → drawer for assigning a driver to a panel slot
     DriversPage.tsx      → roster (RosterCard, RosterRow) + NewDriver form
     SessionPage.tsx      → mode, track, shortcuts, metadata + delete session
+    SessionMode.tsx      → Session mode card (segmented switch; in endurance: duration, live remaining, Edit duration) + SessionInfo
     SetupPage.tsx        → no-session setup: track + NewDriver + draft roster + create
     CountryField.tsx     → searchable country picker
     useOverlayPanels.ts  → overlay panel state + REST toggles
     useKeyboardShortcuts.ts → Alt+1–8 panel toggles (PANEL_SHORTCUTS)
-    useModeChange.tsx    → confirmed session-mode switching
+    useModeChange.tsx    → confirmed session-mode switching (`request(mode)`, `editDuration()`); endurance asks for the duration in the dialog
+    EnduranceDuration.tsx → Hours + Minutes fields (DurationFields), draft parse/validate (1–MAX_ENDURANCE_MINUTES), default 60 min
     director/            → director page (see "Director page")
       constants.ts         → CameraView, CAMERA_KEY/ORDER/LABEL, TELEMETRY_CAMERAS, positionKey()
       DirectorContext.tsx  → DirectorProvider, useDirector(), useFocusedDriverId(), PickState

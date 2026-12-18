@@ -1,4 +1,4 @@
-import type { OverlayData } from '../../../types';
+import { isRaceLike, type OverlayData } from '../../../types';
 import { fmtLapMs, fmtSectorMs, createRosterLookup } from '../../../lib/utils';
 import { ST, FONT, clip, sectorColor } from './tokens';
 import { STPanelHeader } from './STPanelHeader';
@@ -16,7 +16,7 @@ export function STSectorCompare({ state }: Props) {
 
   const [aId, bId] = driverIds;
   const rosterById = createRosterLookup(roster);
-  const isRace = mode === 'race';
+  const isRace = isRaceLike(mode);
 
   const Row = ({ driverId, isTop }: { driverId: number; isTop: boolean }) => {
     const d = rosterById[driverId];
