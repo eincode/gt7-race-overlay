@@ -24,6 +24,11 @@ export interface Session {
   roster: RosterEntry[];
   status: SessionStatus;
   mode: SessionMode;
+  /**
+   * Display name (series title), trimmed, up to MAX_SESSION_NAME_LENGTH chars;
+   * "" when unset. Change it any time with `POST /session/name`. Optional until every relay sends it.
+   */
+  name?: string;
   /** Layout id of the active track; switch it with `POST /session/track`. */
   trackId: string;
   createdAt: number;
@@ -159,7 +164,7 @@ export interface EnduranceState {
 
 export interface RosterBroadcast {
   type: "roster";
-  session: Pick<Session, "id" | "status" | "mode" | "createdAt">;
+  session: Pick<Session, "id" | "status" | "mode" | "createdAt" | "name">;
   roster: RosterEntry[];
 }
 
@@ -190,7 +195,7 @@ export type WSMessage = RosterBroadcast | StateBroadcast;
 
 /** Aggregated live data passed to all overlay components. */
 export interface OverlayData {
-  session: Pick<Session, "id" | "status" | "mode" | "createdAt"> | null;
+  session: Pick<Session, "id" | "status" | "mode" | "createdAt" | "name"> | null;
   roster: RosterEntry[];
   raceState: RaceState;
   drivers: Record<number, DriverState>;
@@ -265,3 +270,6 @@ export interface Track {
 export interface ApiError {
   error: string;
 }
+
+/** Longest session name the relay accepts (after trimming). */
+export const MAX_SESSION_NAME_LENGTH = 60;

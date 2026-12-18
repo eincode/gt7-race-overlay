@@ -67,6 +67,7 @@ export default function RaceResults() {
 
   return (
     <ResultsBoard
+      sessionName={state.session?.name}
       title={endurance ? "ENDURANCE RESULTS" : "RACE RESULTS"}
       info={info}
       timeTitle="TOTAL TIME"

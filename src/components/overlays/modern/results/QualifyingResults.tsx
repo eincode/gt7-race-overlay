@@ -39,6 +39,7 @@ export default function QualifyingResults() {
 
   return (
     <ResultsBoard
+      sessionName={state.session?.name}
       title="QUALIFYING RESULTS"
       info={fmtTrackName(raceState.trackId)}
       timeTitle="BEST LAP"

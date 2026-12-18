@@ -9,7 +9,7 @@ import {
   type RowPosition,
 } from "../animations";
 import { Flag } from "../Flag";
-import { leaderboardStyles as L, RACE_NAME } from "../styles";
+import { leaderboardStyles as L, raceTitle } from "../styles";
 import { WipeSwapText } from "../WipeSwapText";
 import { paginate, RESULTS_PER_COLUMN, splitColumns } from "./paging";
 import { gapStyle, positionCellStyle, positionSlashStyle, R } from "./styles";
@@ -31,6 +31,8 @@ export interface ResultRow {
 }
 
 interface Props {
+  /** Session name for the top box; falls back to RACE_NAME when empty. */
+  sessionName?: string;
   /** Red title box, e.g. "RACE RESULTS". */
   title: string;
   /** Dark box beside the title (track, laps). */
@@ -94,7 +96,7 @@ function usePageCycle(pageCount: number) {
  * wipe in from the left with the leaderboard's stagger (left column first),
  * and a page change plays the leaderboard exit before the next page comes in.
  */
-export function ResultsBoard({ title, info, timeTitle, rows }: Props) {
+export function ResultsBoard({ sessionName, title, info, timeTitle, rows }: Props) {
   const started = useStarted();
   const pages = paginate(rows);
   const page = usePageCycle(pages.length);
@@ -105,7 +107,7 @@ export function ResultsBoard({ title, info, timeTitle, rows }: Props) {
     <div className="overlay-root" style={R.root}>
       <motion.div initial="hidden" animate={started ? "visible" : "hidden"} style={R.frame}>
         <motion.div custom={0} variants={lapBoxWipe} style={R.raceName}>
-          {RACE_NAME}
+          {raceTitle(sessionName)}
         </motion.div>
 
         <div style={R.titleRow}>

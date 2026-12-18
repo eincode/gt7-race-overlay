@@ -53,10 +53,11 @@ export const api = {
     roster: RosterEntry[],
     mode: SessionMode,
     trackId: string,
+    name = "",
   ): Promise<SessionResponse> {
     return fetchJSON<SessionResponse>(`${baseUrl()}/session`, {
       method: "POST",
-      body: JSON.stringify({ roster, mode, trackId }),
+      body: JSON.stringify({ roster, mode, trackId, name: name.trim() }),
     });
   },
 
@@ -124,6 +125,16 @@ export const api = {
     return fetchJSON(`${baseUrl()}/session/mode`, {
       method: "POST",
       body: JSON.stringify(mode === "endurance" ? { mode, durationMinutes } : { mode }),
+    });
+  },
+
+  // ── Session name ─────────────────────────────────────────────────────────
+
+  /** Rename the active session (trimmed; "" clears it). The relay broadcasts a `roster` message. */
+  setSessionName(name: string): Promise<{ ok: boolean; name: string }> {
+    return fetchJSON(`${baseUrl()}/session/name`, {
+      method: "POST",
+      body: JSON.stringify({ name: name.trim() }),
     });
   },
 

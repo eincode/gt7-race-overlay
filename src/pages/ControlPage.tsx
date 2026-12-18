@@ -96,14 +96,19 @@ export function ControlPage() {
   const liveMode = hasState ? wsState.raceState.mode : null;
   const liveEndurance = hasState ? (wsState.raceState.endurance ?? null) : null;
   const liveDurationMs = liveEndurance?.durationMs ?? null;
+  // The name arrives in the WS roster message (sent on connect and on every
+  // rename), so a rename from another client shows up here too.
+  const liveName = wsState.session?.id === session?.id ? wsState.session?.name : undefined;
   const liveSession = useMemo(() => {
-    if (!session || !liveMode) return session;
+    if (!session) return session;
+    const named = liveName !== undefined && liveName !== session.name ? { ...session, name: liveName } : session;
+    if (!liveMode) return named;
     const enduranceDurationMs =
-      liveMode !== "endurance" ? null : (liveDurationMs ?? session.enduranceDurationMs ?? null);
-    return session.mode !== liveMode || session.enduranceDurationMs !== enduranceDurationMs
-      ? { ...session, mode: liveMode, enduranceDurationMs }
-      : session;
-  }, [session, liveMode, liveDurationMs]);
+      liveMode !== "endurance" ? null : (liveDurationMs ?? named.enduranceDurationMs ?? null);
+    return named.mode !== liveMode || named.enduranceDurationMs !== enduranceDurationMs
+      ? { ...named, mode: liveMode, enduranceDurationMs }
+      : named;
+  }, [session, liveMode, liveDurationMs, liveName]);
 
   const photos = useMemo(() => rosterPhotos(session?.roster ?? []), [session]);
 
@@ -304,6 +309,7 @@ export function ControlPage() {
               onTrackChanged={(trackId) =>
                 setSession((prev) => (prev ? { ...prev, trackId } : null))
               }
+              onNameChanged={(name) => setSession((prev) => (prev ? { ...prev, name } : null))}
               onDelete={handleSessionDeleted}
             />
           )}

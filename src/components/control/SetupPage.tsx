@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { uploadSessionPhotos } from "../../lib/photos";
-import type { RosterEntry, Session, Track } from "../../types";
+import { MAX_SESSION_NAME_LENGTH, type RosterEntry, type Session, type Track } from "../../types";
 import { NewDriver } from "./NewDriver";
 import { RosterCard } from "./RosterCard";
 import { TrackSelection } from "./TrackSelection";
 import { TrackSelector } from "./TrackSelector";
-import { Button, Grid, Icon, PageContainer, PageTitle, cx } from "./ui";
+import { Button, GlassCard, Grid, Icon, PageContainer, PageTitle, TextField, cx } from "./ui";
 
 export function SetupPage({
   driverCount,
@@ -27,6 +27,7 @@ export function SetupPage({
   onCreated: (session: Session) => void;
 }) {
   const [track, setTrack] = useState<Track | null>(null);
+  const [name, setName] = useState("");
   const [showSelector, setShowSelector] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +43,7 @@ export function SetupPage({
         country: d.country,
         psnId: d.psnId ?? "",
       }));
-      await api.createSession(sessionRoster, "practice", track.id);
+      await api.createSession(sessionRoster, "practice", track.id, name);
 
       // Upload photos to the relay so every overlay browser (OBS) gets them.
       // Keyed by the same IDs assigned above (i + 1).
@@ -112,6 +113,16 @@ export function SetupPage({
       <Grid>
         {/* Left column: 1. Track, then 2. Add driver (stretches to the roster's height). */}
         <div className="flex flex-col gap-4 lg:col-span-5">
+          <GlassCard>
+            <h2 className="font-headline text-headline-md text-on-surface">Session name</h2>
+            <TextField
+              label="Optional · overlay and results title, editable later"
+              placeholder="e.g. Sunday Cup Round 3"
+              value={name}
+              maxLength={MAX_SESSION_NAME_LENGTH}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </GlassCard>
           <TrackSelection
             title="1. Track"
             track={track}

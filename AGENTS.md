@@ -75,7 +75,8 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 |----------|----------|---------|
 | `health()` | `GET /health` | Health check |
 | `getSession()` | `GET /session` | Current session |
-| `createSession(roster, mode, trackId)` | `POST /session` | Create session (driver IDs assigned 1..n) |
+| `createSession(roster, mode, trackId, name?)` | `POST /session` | Create session (driver IDs assigned 1..n); optional `name` (trimmed, ≤ `MAX_SESSION_NAME_LENGTH` 60) |
+| `setSessionName(name)` | `POST /session/name` | Rename the active session any time (trimmed, ≤ 60 chars, `""` clears). Returns `{ok, name}`; the relay broadcasts a `roster` message so every client updates; 400 no session / bad name |
 | `deleteSession()` | `DELETE /session` | Delete session, clears localStorage photos |
 | `getDrivers()` | `GET /drivers` | Driver list |
 | `setMode(mode, durationMinutes?)` | `POST /session/mode` | Change mode (Race/Endurance/Qualifying/Practice). `durationMinutes` (whole, 1–`MAX_ENDURANCE_MINUTES`) is required for endurance; posting endurance while already in endurance only changes the duration (no reset). Returns `{ok, mode, enduranceDurationMs}` |
@@ -104,7 +105,7 @@ Base URL from `VITE_SERVER_URL`, fallback `http://localhost:3000`.
 | `SessionMode` | `'race' \| 'qualifying' \| 'practice' \| 'endurance'`. Endurance = timed race: the clock starts when the first driver crosses the line (lap 0 → 1); once it runs out, every driver crossing the line is finished. `isRaceLike(mode)` (race \|\| endurance) gates race-only behaviour (ranking by distance, gaps, pits, Column switch). `MAX_ENDURANCE_MINUTES = 1440` |
 | `SectorStatus` | `'purple' \| 'green' \| 'red' \| 'neutral'` |
 | `RosterEntry` | `id: number`, `name: string`, `country: string` (ISO alpha-2) |
-| `Session` | `id`, `roster`, `status`, `mode`, `trackId`, `createdAt`, `enduranceDurationMs?` (ms in endurance, else null; optional for older relays) |
+| `Session` | `id`, `roster`, `status`, `mode`, `name?` (relay-stored display name, `""` when unset; optional for older relays), `trackId`, `createdAt`, `enduranceDurationMs?` (ms in endurance, else null; optional for older relays) |
 | `DriverTelemetry` | Raw GT7 data: `lapCount`, `speed` (m/s), `EngineRPM`, `minAlertRPM`, `maxAlertRPM`, `gears`, `currentGear`, `suggestedGear`, `throttle` (0–255), `brake` (0–255), `fuelLevel` (L), `fuelCapacity` (L), `tyreTemp` [FL,FR,RL,RR] (°C), `carCategory`, `carCode`, `bestLaptime` (ms), `lastLaptime` (ms), `currentLap` (ms), `RaceStartPosition`, `steeringAngle?` (optional, degrees), `wheelRotation?` (optional, radians) |
 | `DerivedData` | Server-computed: `rank`, `gapToLeader`, `gapToAhead`, `arcFraction`, `pitted`, `pitStops` (pit entries this session), `topSpeed?` (m/s, session max, 0 until seen; optional for older relays), `currentSector` (0-indexed), `sectors[]` (ms, 0 = incomplete), `sectorStatus[]`, `bestLapSectors[]` |
 | `DriverState` | `id`, `connected`, `lastSeen`, `telemetry: DriverTelemetry`, `derived: DerivedData` |
@@ -233,7 +234,7 @@ Full-screen classification on a transparent 2560×1440 canvas (`modern/results/`
 - **Paging** (`paging.ts`): max 14 drivers per page, two columns of 7; the left column fills to 7 before the right. A page with ≤ 7 drivers is one centred column. Pages cycle every 12s (`?seconds=N` overrides, `?page=N` pins one); the page box (`PAGE 1 / 2`, only with > 1 page) changes via `WipeSwapText`, and a page change plays the leaderboard exit then the next page's entrance (`AnimatePresence mode="wait"`).
 - **Stinger hold**: nothing animates for 1560ms after the page mounts (`DEFAULT_START_DELAY_MS`, `?delay=<ms>` overrides, `?delay=0` disables), so the entrance plays after the OBS stinger transition. Only the first entrance waits; page changes don't.
 - The board area has a fixed height (header + 7 rows), so the header never moves between pages.
-- `RACE_NAME` (series title, top box) is shared with the Modern header (`modern/styles.ts`).
+- **Session name**: the top box (here and in the Modern leaderboard header) shows `raceTitle(session.name)` (`modern/styles.ts`): the relay's session name, else the `RACE_NAME` fallback. It comes from the WS `roster` message, which the relay re-sends on every rename, so OBS sources update live.
 
 ## Director page (`/control/director`)
 
@@ -272,9 +273,10 @@ src/
     standingsColumns.ts  → STANDINGS_COLUMNS labels (shared by Overlays tab + director)
     DriverPicker.tsx     → drawer for assigning a driver to a panel slot
     DriversPage.tsx      → roster (RosterCard, RosterRow) + NewDriver form
-    SessionPage.tsx      → mode, track, shortcuts, metadata + delete session
+    SessionPage.tsx      → name, mode, track, shortcuts, metadata + delete session
+    SessionName.tsx      → Session name card: draft + Save (Enter), Esc reverts; follows renames from other clients (WS roster) unless being edited
     SessionMode.tsx      → Session mode card (segmented switch; in endurance: duration, live remaining, Edit duration) + SessionInfo
-    SetupPage.tsx        → no-session setup: track + NewDriver + draft roster + create
+    SetupPage.tsx        → no-session setup: optional session name + track + NewDriver + draft roster + create
     CountryField.tsx     → searchable country picker
     useOverlayPanels.ts  → overlay panel state + REST toggles
     useKeyboardShortcuts.ts → Alt+1–8 panel toggles (PANEL_SHORTCUTS)

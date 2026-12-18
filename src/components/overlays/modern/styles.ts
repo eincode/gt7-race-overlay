@@ -4,8 +4,13 @@ import type { SectorStatus } from "../../../types";
 export const ACCENT_RED = "#E24A42";
 export const SKY_BLUE = "#5CC8F5";
 
-/** Series title in the top box of the leaderboard header and the results pages. */
+/** Fallback series title when the session has no name (older relays, or none set). */
 export const RACE_NAME = "Pagurismo BRZx86 Series Race 2";
+
+/** Top box of the leaderboard header and the results pages: the session name, else RACE_NAME. */
+export function raceTitle(sessionName: string | null | undefined): string {
+  return sessionName?.trim() || RACE_NAME;
+}
 
 /**
  * Sized for a 2560×1440 canvas (OverlayPage at /overlay/modern). Values were

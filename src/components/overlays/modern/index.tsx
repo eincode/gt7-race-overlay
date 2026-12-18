@@ -27,7 +27,7 @@ import { SectorCompare } from "./SectorCompare";
 import { intervalDebugEnabled, intervalDebugReason } from "./intervalDebug";
 import { columnTitle, formatDetail } from "./standingsDetail";
 import { TrackMap } from "./TrackMap";
-import { RACE_NAME, S } from "./styles";
+import { raceTitle, S } from "./styles";
 import { useEnduranceCountdown } from "./useEnduranceCountdown";
 import { WipeSwapText } from "./WipeSwapText";
 
@@ -124,7 +124,7 @@ export function Modern({
         {overlayState.standings.visible && (
           <motion.div key="panel" initial="hidden" animate="visible" exit="exit" style={S.panel}>
             <motion.div custom={leaderboardExitDuration} variants={lapBoxWipe} style={S.raceName}>
-              {RACE_NAME}
+              {raceTitle(state.session?.name)}
             </motion.div>
 
             <div style={S.table}>
