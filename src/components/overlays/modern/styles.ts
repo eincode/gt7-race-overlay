@@ -616,6 +616,8 @@ const SECTOR_GAP = 3;
 
 export const FASTEST_PURPLE = "#A970FF";
 const PERSONAL_BEST_GREEN = "#4CD964";
+/** Last laps: a lap quicker than the top driver's. */
+export const FASTER_GREEN = PERSONAL_BEST_GREEN;
 
 const SECTOR_STATUS_FILL: Record<SectorStatus, string> = {
   purple: FASTEST_PURPLE,
@@ -1585,3 +1587,55 @@ export const messageNoticeStyles = {
     overflowWrap: "anywhere",
   },
 } satisfies Record<string, CSSProperties>;
+
+// ── Last laps ───────────────────────────────────────────────────────────────
+
+/** As wide as a leaderboard driver box (position cell through name). */
+const LAST_LAPS_DRIVER_WIDTH = LEADERBOARD_WIDTH - LEADERBOARD_ROW_GAP - LEADERBOARD_GAP_WIDTH;
+
+export const lastLapsStyles = {
+  /** Full canvas width, so the table stays centred however many laps it shows. */
+  panel: {
+    position: "absolute",
+    bottom: SCREEN_MARGIN,
+    left: 0,
+    right: 0,
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: LEADERBOARD_ROW_GAP,
+    color: "#fff",
+    pointerEvents: "none",
+  },
+  /** Red like the leaderboard's session box, over the driver boxes. */
+  title: {
+    ...S.session,
+    // Above the lap numbers, which slide out from behind it.
+    position: "relative",
+    zIndex: 1,
+  },
+  /** Holds the lap number boxes, hiding them until they slide past the title's edge. */
+  lapNumbersSlot: {
+    flexShrink: 0,
+    overflow: "hidden",
+  },
+  lapNumbers: {
+    display: "flex",
+    gap: LEADERBOARD_ROW_GAP,
+  },
+  /** One lap's column title, over (and sized like) the leaderboard-style value boxes. */
+  lapNumber: {
+    ...S.columnTitle,
+    boxSizing: "border-box",
+    width: LEADERBOARD_GAP_WIDTH,
+    fontVariantNumeric: "tabular-nums",
+  },
+} satisfies Record<string, CSSProperties>;
+
+/** A row of the table: the driver box, then one leaderboard value box per lap. */
+export function lastLapsRowStyle(laps: number): CSSProperties {
+  return {
+    ...leaderboardStyles.row,
+    width: LAST_LAPS_DRIVER_WIDTH + laps * (LEADERBOARD_ROW_GAP + LEADERBOARD_GAP_WIDTH),
+  };
+}

@@ -1,13 +1,15 @@
 /**
  * Panel grid — centre of the mirror (control layer). One fixed-size tile per
  * panel showing On air / Off air / pick-in-progress, or why it is disabled.
+ * Last laps takes a full row, with its lap count input at the end of the tile.
  * All behaviour lives in `usePickMachine`; this only renders `tiles`.
  */
+import { LapCountInput } from "../LapCountInput";
 import { GlassCard, StatusDot, cx, focusRing, stateTransition } from "../ui";
 import { GRID_LABEL, GRID_ORDER, type GridPanel, type GridTileState } from "./usePickMachine";
 
 function statusLine(panel: GridPanel, t: GridTileState): { dot: "active" | "waiting" | "offline"; text: string } {
-  if (t.pending) return { dot: "waiting", text: panel === "fuel" ? "On air · picking drivers" : "Pick driver A" };
+  if (t.pending) return { dot: "waiting", text: panel === "fuel" || panel === "lastLaps" ? "On air · picking drivers" : "Pick driver A" };
   if (t.on) return { dot: "active", text: "On air" };
   return { dot: "offline", text: t.hint ?? "Off air" };
 }
@@ -15,9 +17,14 @@ function statusLine(panel: GridPanel, t: GridTileState): { dot: "active" | "wait
 export function PanelGrid({
   tiles,
   onToggle,
+  lastLapsCount,
+  onLastLapsCountChange,
 }: {
   tiles: Record<GridPanel, GridTileState>;
   onToggle: (panel: GridPanel) => void;
+  lastLapsCount: number;
+  /** Resolves to an error message, or null on success. */
+  onLastLapsCountChange: (laps: number) => Promise<string | null>;
 }) {
   return (
     <GlassCard
@@ -30,7 +37,7 @@ export function PanelGrid({
         {GRID_ORDER.map((panel) => {
           const t = tiles[panel];
           const { dot, text } = statusLine(panel, t);
-          return (
+          const tile = (
             <button
               key={panel}
               type="button"
@@ -39,7 +46,8 @@ export function PanelGrid({
               aria-pressed={t.on || t.pending}
               onClick={() => onToggle(panel)}
               className={cx(
-                "flex w-52 flex-col gap-1 rounded-ui p-2.5 text-left",
+                "flex flex-col gap-1 rounded-ui p-2.5 text-left",
+                panel === "lastLaps" ? "w-full pr-28" : "w-52",
                 "disabled:cursor-not-allowed disabled:opacity-50",
                 stateTransition,
                 focusRing,
@@ -63,6 +71,17 @@ export function PanelGrid({
                 </span>
               </span>
             </button>
+          );
+          if (panel !== "lastLaps") return tile;
+          // Beside the button, not in it: an input can't sit inside a button.
+          return (
+            <div key={panel} className="relative col-span-2">
+              {tile}
+              <label className="absolute inset-y-0 right-2.5 flex items-center gap-2 font-body text-label-sm text-on-surface-muted">
+                Laps
+                <LapCountInput value={lastLapsCount} onCommit={onLastLapsCountChange} />
+              </label>
+            </div>
           );
         })}
       </div>

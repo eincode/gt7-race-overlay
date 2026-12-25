@@ -143,7 +143,7 @@ Works with any spacing utility (`p-gutter-lg`, `gap-gutter-md`, `px-page`). The 
 
 Don't invent new spans without a content-size reason. Use spans from `3 | 4 | 5 | 7 | 12`.
 
-**Director page** (`/control/director`) is the exception: no `AppBackground`/`TopBar`/`PageContainer`/`Grid`. Full-window `bg-surface`, a letterboxed `bg-surface-container` canvas box holding the scaled Modern overlay (`ScaledMirror`), and a **non-scaled control layer** over that box (`pointer-events-none`; each control adds `pointer-events-auto`, positioned at canvas coords × `useMirrorScale()` or by `left-1/2`/`top-1/2` centring). Its composites are built only from `ui/` primitives — `CameraBar` (`GlassCard` + `Button` primary/ghost), `PanelGrid` (custom tile buttons + `StatusDot`), `PickPrompt` (`StatusDot` + `Keycap`, `waiting` colour), `PanelToggleBox` (`ToggleSwitch`; `after` slot for controls in the same strip), `StandingsColumnSwitch` (compact `SegmentedControl` tone `neutral` size `sm`, or a native `<select>` on mirrors under 1240px wide; race mode only), `MessageComposer` (bottom-left; collapsed ghost `Button` in a `GlassCard`, expanded 360px `GlassCard` with `CardHeader`, neutral `SegmentedControl`, compact `aria-pressed` recipient chips, `inputClasses` textarea, one primary `Send`) — plus a bottom-left notice toast. Never style the overlay itself from here.
+**Director page** (`/control/director`) is the exception: no `AppBackground`/`TopBar`/`PageContainer`/`Grid`. Full-window `bg-surface`, a letterboxed `bg-surface-container` canvas box holding the scaled Modern overlay (`ScaledMirror`), and a **non-scaled control layer** over that box (`pointer-events-none`; each control adds `pointer-events-auto`, positioned at canvas coords × `useMirrorScale()` or by `left-1/2`/`top-1/2` centring). Its composites are built only from `ui/` primitives — `CameraBar` (`GlassCard` + `Button` primary/ghost), `PanelGrid` (custom tile buttons + `StatusDot`; the full-width Last laps tile has a `LapCountInput` beside its button), `PickPrompt` (`StatusDot` + `Keycap`, `waiting` colour), `PanelToggleBox` (`ToggleSwitch`; `after` slot for controls in the same strip), `StandingsColumnSwitch` (compact `SegmentedControl` tone `neutral` size `sm`, or a native `<select>` on mirrors under 1240px wide; race mode only), `MessageComposer` (bottom-left; collapsed ghost `Button` in a `GlassCard`, expanded 360px `GlassCard` with `CardHeader`, neutral `SegmentedControl`, compact `aria-pressed` recipient chips, `inputClasses` textarea, one primary `Send`) — plus a bottom-left notice toast. Never style the overlay itself from here.
 
 ## Glass surfaces
 
@@ -301,7 +301,7 @@ Icon names: `close`, `person`, `personAdd`, `group`, `search`, `map`, `route`, `
 
 ### Slot order
 
-Multi-slot panels (`Sector compare`, `Car telemetry`, `Fuel compare`) map slot A/B/C to `driverIds[0/1/2]`, and the relay rejects holes, so slots are positional:
+Multi-slot panels (`Sector compare`, `Car telemetry`, `Fuel compare`, `Last laps`) map slot A/B/C to `driverIds[0/1/2]`, and the relay rejects holes, so slots are positional:
 
 - Slots fill **A → B → C**. Only a filled slot or the next empty one can be assigned; a later empty slot renders disabled with `Assign A first` (`SlotData.waitingFor`) and no action word.
 - Slots clear **from the last filled one back**. Clearing an earlier slot is refused (`Clear slot B before slot A` in the page error banner); the picker prevents it up front by disabling `None`.
@@ -309,10 +309,10 @@ Multi-slot panels (`Sector compare`, `Car telemetry`, `Fuel compare`) map slot A
 
 ### Keyboard shortcuts
 
-- `Alt + 1`–`8` toggle the panels in Overlays page order: Standings, Driver telemetry, Driver showcase, Track map, Sector compare, Car telemetry, Fuel compare, Input telemetry.
+- `Alt + 1`–`9` toggle the panels in Overlays page order: Standings, Driver telemetry, Driver showcase, Track map, Sector compare, Car telemetry, Fuel compare, Input telemetry, Last laps.
 - `PANEL_SHORTCUTS` in `useKeyboardShortcuts.ts` is the single source for both the listener and the Session page's shortcuts card. Add or reorder shortcuts there only; match on `KeyboardEvent.code` (`Digit1`…), since macOS Option changes `key`.
 - Ignored while typing (input, select, textarea, contenteditable), while any `[role="dialog"]` is open (modal, drawer, `ConfirmDialog`), when there is no session, on key repeat, and with Ctrl / Meta / Shift held.
-- Director page: no `Alt` shortcuts; only `Esc` (cancel a pending pick / close fuel compare), with the same typing/dialog guards. Shift+click on a leaderboard row always focuses the driver.
+- Director page: no `Alt` shortcuts; only `Esc` (cancel a pending pick / close fuel compare or last laps), with the same typing/dialog guards. Shift+click on a leaderboard row always focuses the driver.
 
 ## Accessibility
 
@@ -327,7 +327,7 @@ Multi-slot panels (`Sector compare`, `Car telemetry`, `Fuel compare`) map slot A
   - `TextField`: `aria-invalid` when invalid; label tied via `htmlFor`/`id`.
   - `IconButton`: required `label` → `aria-label` and `title`.
   - `Icon`, `StatusDot`, decorative glows: `aria-hidden`.
-- Use real `<button>`s for anything clickable (all primitives do). Keyboard shortcuts (`Alt+1`–`8`, see [Keyboard shortcuts](#keyboard-shortcuts)) are shown with `Keycap`.
+- Use real `<button>`s for anything clickable (all primitives do). Keyboard shortcuts (`Alt+1`–`9`, see [Keyboard shortcuts](#keyboard-shortcuts)) are shown with `Keycap`.
 - Respect reduced motion (`motion-reduce:animate-none`).
 
 ## Do / Don't

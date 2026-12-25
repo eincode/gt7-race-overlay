@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
 import {
+  DEFAULT_LAST_LAPS,
   FUEL_COMPARE_MAX_DRIVERS,
+  LAST_LAPS_MAX_DRIVERS,
+  type LastLapsPanel,
   type OverlayState,
   type StandingsColumn,
   type StandingsSource,
@@ -31,6 +34,14 @@ function sameInputTelemetry(a: OverlayState["inputTelemetry"], b: OverlayState["
   const x = a ?? NO_INPUT_TELEMETRY;
   const y = b ?? NO_INPUT_TELEMETRY;
   return x.visible === y.visible && x.driverId === y.driverId;
+}
+
+const NO_LAST_LAPS: LastLapsPanel = { visible: false, driverIds: [], laps: DEFAULT_LAST_LAPS };
+
+function sameLastLaps(a: OverlayState["lastLaps"], b: OverlayState["lastLaps"]) {
+  const x = a ?? NO_LAST_LAPS;
+  const y = b ?? NO_LAST_LAPS;
+  return sameFuelCompare(x, y) && x.laps === y.laps;
 }
 
 const slotTag = (i: number) => String.fromCharCode(65 + i); // 0 → "A"
@@ -85,18 +96,22 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
         prev.driverTelemetry.driverId === next.driverTelemetry.driverId &&
         prev.trackMap.visible === next.trackMap.visible &&
         sameFuelCompare(prev.fuelCompare, next.fuelCompare) &&
-        sameInputTelemetry(prev.inputTelemetry, next.inputTelemetry);
+        sameInputTelemetry(prev.inputTelemetry, next.inputTelemetry) &&
+        sameLastLaps(prev.lastLaps, next.lastLaps);
       return equal ? prev : next;
     });
   }, [serverOverlayState]);
 
-  /** Resolves to the error message on failure (also stored in `error`), or null on success. */
+  /**
+   * Resolves to the error message on failure (also stored in `error`), or null on success.
+   * `key` marks that panel's card busy meanwhile; null leaves every card usable.
+   */
   async function post(
-    key: PanelKey,
+    key: PanelKey | null,
     fn: () => Promise<unknown>,
     apply: (prev: OverlayState) => OverlayState,
   ): Promise<string | null> {
-    setBusy(key);
+    if (key) setBusy(key);
     setError(null);
     try {
       await fn();
@@ -107,7 +122,7 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
       setError(message);
       return message;
     } finally {
-      setBusy(null);
+      if (key) setBusy(null);
     }
   }
 
@@ -304,6 +319,46 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     );
   }
 
+  // ── Last Laps ────────────────────────────────────────────────────────────
+
+  function toggleLastLaps() {
+    const current = panels.lastLaps ?? NO_LAST_LAPS;
+    const next = !current.visible;
+    void post(
+      "lastLaps",
+      () => api.setLastLaps({ visible: next, driverIds: current.driverIds }),
+      (p) => ({ ...p, lastLaps: { ...(p.lastLaps ?? NO_LAST_LAPS), visible: next } }),
+    );
+  }
+
+  function setLastLapsDriver(slot: number, id: number | null) {
+    if (slot >= LAST_LAPS_MAX_DRIVERS) return;
+    const current = panels.lastLaps?.driverIds ?? [];
+    const taken = id === null ? -1 : current.indexOf(id);
+    if (taken === slot) return;
+    if (taken !== -1) return setError(`Driver is already in slot ${slotTag(taken)}`);
+    const driverIds = nextSlotIds(current, slot, id);
+    if (typeof driverIds === "string") return setError(driverIds);
+    void post(
+      "lastLaps",
+      () => api.setLastLaps({ driverIds }),
+      (p) => ({ ...p, lastLaps: { ...(p.lastLaps ?? NO_LAST_LAPS), driverIds } }),
+    );
+  }
+
+  /**
+   * How many laps the last laps panel shows. Resolves to the error message, or null on success.
+   * Never marks the card busy: leaving the input by clicking the panel's switch saves the value,
+   * and a switch disabled mid-click would swallow that click.
+   */
+  function setLastLapsCount(laps: number) {
+    return post(
+      null,
+      () => api.setLastLaps({ laps }),
+      (p) => ({ ...p, lastLaps: { ...(p.lastLaps ?? NO_LAST_LAPS), laps } }),
+    );
+  }
+
   // ── One-call show/hide (director page) ───────────────────────────────────
   // Each resolves to the error message, or null on success.
 
@@ -393,6 +448,24 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     );
   }
 
+  /** On air with exactly these drivers (0–3, no repeats); the lap count stays as set. */
+  function showLastLaps(driverIds: number[]) {
+    return post(
+      "lastLaps",
+      () => api.setLastLaps({ visible: true, driverIds }),
+      (p) => ({ ...p, lastLaps: { ...(p.lastLaps ?? NO_LAST_LAPS), visible: true, driverIds } }),
+    );
+  }
+
+  /** Off air and clears its drivers (keeps the lap count). */
+  function hideLastLaps() {
+    return post(
+      "lastLaps",
+      () => api.setLastLaps({ visible: false, driverIds: [] }),
+      (p) => ({ ...p, lastLaps: { ...(p.lastLaps ?? NO_LAST_LAPS), visible: false, driverIds: [] } }),
+    );
+  }
+
   return {
     panels,
     busy,
@@ -407,6 +480,8 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     hideCarTelemetry,
     showFuelCompare,
     hideFuelCompare,
+    showLastLaps,
+    hideLastLaps,
     toggleStandings,
     setStandingsSource,
     setStandingsColumn,
@@ -417,6 +492,7 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     toggleTrackMap,
     toggleFuelCompare,
     toggleInputTelemetry,
+    toggleLastLaps,
     setSectorDriver,
     setCarTelDriver,
     setShowcaseDriver,
@@ -425,5 +501,7 @@ export function useOverlayPanels(serverOverlayState: OverlayState) {
     hideDriverTelemetry,
     setFuelCompareDriver,
     setInputTelemetryDriver,
+    setLastLapsDriver,
+    setLastLapsCount,
   };
 }

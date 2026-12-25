@@ -18,7 +18,9 @@ export type PickState =
   /** Battle (car telemetry): B is set, waiting for driver A. */
   | { kind: "battle"; driverB: number }
   /** Fuel compare open: clicks add/remove drivers; `anchorId` is never replaced. */
-  | { kind: "fuel"; anchorId: number; ids: number[] };
+  | { kind: "fuel"; anchorId: number; ids: number[] }
+  /** Last laps open: same picking as fuel compare. */
+  | { kind: "lastLaps"; anchorId: number; ids: number[] };
 
 export type NoticeKind = "error" | "info";
 

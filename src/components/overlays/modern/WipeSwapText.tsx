@@ -9,24 +9,27 @@ import { leaderboardStyles as L } from "./styles";
  * (pitTimerWipe + pitTimerTextSlide, the old text clipped away along the same
  * edge). The parent must be `position: relative` with the text's right padding
  * matching the swap layers' (16px). With no change the DOM is a plain span.
+ * `color` (the parent's when absent) belongs to the text: the old text keeps its own while it's wiped away.
  */
-export function WipeSwapText({ text }: { text: string }) {
+export function WipeSwapText({ text, color }: { text: string; color?: string }) {
   // `id` keys the animation layer, so a change during a swap restarts it from the text then showing.
-  const [swap, setSwap] = useState<{ id: number; to: string; from: string } | null>(null);
-  const last = useRef(text);
+  const [swap, setSwap] = useState<{ id: number; to: string; from: string; fromColor?: string } | null>(null);
+  const last = useRef({ text, color });
   const nextSwapId = useRef(0);
 
   // Layout effect: the swap starts before the new text is ever painted on its own.
   useLayoutEffect(() => {
     const prev = last.current;
-    last.current = text;
-    if (prev !== text) setSwap({ id: nextSwapId.current++, to: text, from: prev });
-  }, [text]);
+    last.current = { text, color };
+    if (prev.text !== text) {
+      setSwap({ id: nextSwapId.current++, to: text, from: prev.text, fromColor: prev.color });
+    }
+  }, [text, color]);
 
   const swapping = swap !== null && swap.to === text;
   return (
     <>
-      <span style={swapping ? { visibility: "hidden" } : undefined}>{text}</span>
+      <span style={swapping ? { visibility: "hidden" } : color ? { color } : undefined}>{text}</span>
       {swapping && (
         <motion.div
           key={swap.id}
@@ -37,12 +40,12 @@ export function WipeSwapText({ text }: { text: string }) {
         >
           <motion.div variants={wipedAwayUnderPitTimerWipe} style={L.gapSwapLayer}>
             <div style={L.gapSwapText}>
-              <span>{swap.from}</span>
+              <span style={{ color: swap.fromColor }}>{swap.from}</span>
             </div>
           </motion.div>
           <motion.div variants={pitTimerWipe} style={L.gapSwapLayer}>
             <motion.div variants={pitTimerTextSlide} style={L.gapSwapText}>
-              <span>{text}</span>
+              <span style={{ color }}>{text}</span>
             </motion.div>
           </motion.div>
         </motion.div>

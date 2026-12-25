@@ -12,7 +12,7 @@ import {
 import { SessionTopBar, SetupTopBar, type NavKey } from "../components/control/AppTopBar";
 import { DriverPicker } from "../components/control/DriverPicker";
 import { DriversPage } from "../components/control/DriversPage";
-import { buildPanels, COMPARE_TAGS, FUEL_COMPARE_TAGS, OverlaysPage, PANEL_TITLES } from "../components/control/OverlaysPage";
+import { buildPanels, COMPARE_TAGS, FUEL_COMPARE_TAGS, LAST_LAPS_TAGS, OverlaysPage, PANEL_TITLES } from "../components/control/OverlaysPage";
 import type { PanelKey } from "../components/control/PanelCard";
 import { SessionPage } from "../components/control/SessionPage";
 import { SetupPage } from "../components/control/SetupPage";
@@ -58,12 +58,15 @@ export function ControlPage() {
     toggleTrackMap,
     toggleFuelCompare,
     toggleInputTelemetry,
+    toggleLastLaps,
     setSectorDriver,
     setCarTelDriver,
     setShowcaseDriver,
     setDriverTelemetryDriver,
     setFuelCompareDriver,
     setInputTelemetryDriver,
+    setLastLapsDriver,
+    setLastLapsCount,
   } = useOverlayPanels(wsState.overlayState);
 
   // Load session on mount
@@ -169,6 +172,12 @@ export function ControlPage() {
           tags: FUEL_COMPARE_TAGS,
           index: FUEL_COMPARE_TAGS.indexOf(tag),
         };
+      case "lastLaps":
+        return {
+          ids: panels.lastLaps?.driverIds ?? [],
+          tags: LAST_LAPS_TAGS,
+          index: LAST_LAPS_TAGS.indexOf(tag),
+        };
       default:
         return null;
     }
@@ -194,6 +203,9 @@ export function ControlPage() {
         break;
       case "fuelCompare":
         setFuelCompareDriver(slot, id);
+        break;
+      case "lastLaps":
+        setLastLapsDriver(slot, id);
         break;
       case "standings":
       case "trackMap":
@@ -226,6 +238,9 @@ export function ControlPage() {
         break;
       case "inputTelemetry":
         toggleInputTelemetry();
+        break;
+      case "lastLaps":
+        toggleLastLaps();
         break;
     }
   };
@@ -281,11 +296,13 @@ export function ControlPage() {
               error={error}
               standingsSource={panels.standings.source ?? DEFAULT_STANDINGS_SOURCE}
               standingsColumn={panels.standings.column ?? DEFAULT_STANDINGS_COLUMN}
+              lastLapsCount={panels.lastLaps?.laps}
               isRace={isRaceLike(wsState.raceState.mode)}
               onSlotClick={(panelKey, tag) => setPicker({ panelKey, tag })}
               onToggle={togglePanel}
               onStandingsSourceChange={setStandingsSource}
               onStandingsColumnChange={(column) => void setStandingsColumn(column)}
+              onLastLapsCountChange={setLastLapsCount}
             />
           )}
 

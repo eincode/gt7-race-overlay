@@ -23,6 +23,7 @@ import { DriverTelemetry } from "./DriverTelemetry";
 import { FastestLap } from "./FastestLap";
 import { FuelCompare } from "./FuelCompare";
 import { InputTelemetry } from "./InputTelemetry";
+import { LastLaps } from "./LastLaps";
 import { Leaderboard, type LeaderboardEntry, type LeaderboardRowClick } from "./Leaderboard";
 import { MessageNotice } from "./MessageNotice";
 import { SectorCompare } from "./SectorCompare";
@@ -207,6 +208,7 @@ export function Modern({
       <Battle state={state} standings={standings} />
       <FuelCompare state={state} standings={standings} fuelPerLap={fuelPerLap} />
       <InputTelemetry state={state} />
+      <LastLaps state={state} standings={standings} />
       <div style={topCentreStyles.stack}>
         <FastestLap state={state} />
         <MessageNotice state={state} />

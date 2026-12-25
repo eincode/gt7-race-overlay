@@ -3,10 +3,10 @@
  * pending, so the director knows plain clicks won't move the camera.
  * Non-interactive: clicks fall through to the mirror.
  */
-import { FUEL_COMPARE_MAX_DRIVERS, type RosterEntry } from "../../../types";
+import type { RosterEntry } from "../../../types";
 import { Keycap, StatusDot } from "../ui";
 import type { PickState } from "./DirectorContext";
-import { GRID_LABEL } from "./usePickMachine";
+import { GRID_LABEL, isListPick, listMax } from "./usePickMachine";
 
 export function PickPrompt({ pick, rosterById }: { pick: PickState; rosterById: Record<number, RosterEntry> }) {
   if (pick.kind === "none") return null;
@@ -14,11 +14,12 @@ export function PickPrompt({ pick, rosterById }: { pick: PickState; rosterById: 
   const name = (id: number) => rosterById[id]?.name ?? `#${id}`;
   const title = GRID_LABEL[pick.kind];
   const detail =
-    pick.kind === "fuel"
-      ? `${pick.ids.length}/${FUEL_COMPARE_MAX_DRIVERS} drivers`
+    isListPick(pick)
+      ? `${pick.ids.length}/${listMax(pick.kind)} drivers`
       : `Driver B: ${name(pick.driverB)}`;
-  const instruction =
-    pick.kind === "fuel" ? "Click drivers to add/remove (max 3)" : "Click a driver to set Driver A";
+  const instruction = isListPick(pick)
+    ? `Click drivers to add/remove (max ${listMax(pick.kind)})`
+    : "Click a driver to set Driver A";
 
   return (
     <div
@@ -31,7 +32,7 @@ export function PickPrompt({ pick, rosterById }: { pick: PickState; rosterById: 
       <span className="font-body text-label-md text-on-surface">{instruction}</span>
       <span className="flex items-center gap-1.5 font-body text-label-md text-on-surface-muted">
         <Keycap>Esc</Keycap>
-        {pick.kind === "fuel" ? "to close" : "to cancel"}
+        {isListPick(pick) ? "to close" : "to cancel"}
       </span>
     </div>
   );

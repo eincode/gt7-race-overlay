@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
-import { DEFAULT_STANDINGS_SOURCE, type OverlayData, type OverlayState, type RaceState, type WSMessage } from "../types";
+import { DEFAULT_LAST_LAPS, DEFAULT_STANDINGS_SOURCE, type OverlayData, type OverlayState, type RaceState, type WSMessage } from "../types";
 
 const DEFAULT_RACE_STATE: RaceState = {
   mode: "practice",
@@ -22,6 +22,7 @@ const DEFAULT_OVERLAY_STATE: OverlayState = {
   trackMap: { visible: false },
   fuelCompare: { visible: false, driverIds: [] },
   inputTelemetry: { visible: false, driverId: null },
+  lastLaps: { visible: false, driverIds: [], laps: DEFAULT_LAST_LAPS },
 };
 
 const DEFAULT_STATE: OverlayData = {

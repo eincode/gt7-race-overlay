@@ -68,6 +68,11 @@ export interface OverlayState {
   /** Optional until every relay server sends it; treat missing as hidden. */
   inputTelemetry?: { visible: boolean; driverId: number | null };
   /**
+   * 0–3 different IDs, and how many laps to show (1–MAX_LAST_LAPS).
+   * Optional until every relay server sends it; treat missing as hidden.
+   */
+  lastLaps?: LastLapsPanel;
+  /**
    * Driver the PS5 camera was last told to focus (set by the director page). Not a panel:
    * the Modern track map draws this car's arrow red. Optional until every relay server sends it;
    * missing or null → the leader.
@@ -77,6 +82,18 @@ export interface OverlayState {
 
 /** Most cards the fuel comparison panel shows. */
 export const FUEL_COMPARE_MAX_DRIVERS = 3;
+
+export interface LastLapsPanel {
+  visible: boolean;
+  driverIds: number[];
+  laps: number;
+}
+
+/** Most drivers the last laps panel compares. */
+export const LAST_LAPS_MAX_DRIVERS = 3;
+/** Most laps it shows: the relay keeps this many per driver. */
+export const MAX_LAST_LAPS = 10;
+export const DEFAULT_LAST_LAPS = 4;
 
 export interface DriverTelemetry {
   lapCount: number;
@@ -134,6 +151,17 @@ export interface DerivedData {
   sectorStatus: SectorStatus[];
   /** ms times from the driver's fastest lap in the current mode; [] until a lap completes. */
   bestLapSectors: number[];
+  /**
+   * The driver's last completed laps (up to MAX_LAST_LAPS), oldest first, in every mode.
+   * Optional until every relay server sends it.
+   */
+  recentLaps?: CompletedLap[];
+}
+
+export interface CompletedLap {
+  /** 1-based lap number. */
+  lap: number;
+  timeMs: number;
 }
 
 export interface DriverState {

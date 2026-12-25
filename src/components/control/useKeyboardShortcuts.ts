@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { PANEL_TITLES } from "./OverlaysPage";
 import type { PanelKey } from "./PanelCard";
 
-/** Panels in Overlays page order; Alt+1…8 toggles them in this order. */
+/** Panels in Overlays page order; Alt+1…9 toggles them in this order. */
 const SHORTCUT_PANELS: PanelKey[] = [
   "standings",
   "driverTelemetry",
@@ -12,6 +12,7 @@ const SHORTCUT_PANELS: PanelKey[] = [
   "carTelemetry",
   "fuelCompare",
   "inputTelemetry",
+  "lastLaps",
 ];
 
 export type PanelShortcut = {
@@ -42,7 +43,7 @@ function isEditable(target: EventTarget | null): boolean {
 }
 
 /**
- * Alt+1…8 toggles overlay panels. Ignored while typing, while a modal or
+ * Alt+1…9 toggles overlay panels. Ignored while typing, while a modal or
  * drawer is open, when there's no session, and on key repeat.
  */
 export function useKeyboardShortcuts(

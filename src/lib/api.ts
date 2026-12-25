@@ -232,6 +232,18 @@ export const api = {
     });
   },
 
+  /** 0–3 different driver IDs; `laps` is a whole number, 1–MAX_LAST_LAPS. */
+  setLastLaps(body: {
+    visible?: boolean;
+    driverIds?: number[];
+    laps?: number;
+  }): Promise<OkResponse> {
+    return fetchJSON<OkResponse>(`${baseUrl()}/overlay/last-laps`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
   // ── Director (PS5 remote via relay serial) ───────────────────────────────
 
   /** Record the driver the camera now focuses (`null` clears it); the track map highlights it. */

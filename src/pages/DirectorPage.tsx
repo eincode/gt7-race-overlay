@@ -17,7 +17,7 @@ import { StatusIndicator, cx } from "../components/control/ui";
 import { useOverlayPanels } from "../components/control/useOverlayPanels";
 import { useOverlayWS } from "../hooks/useOverlayWS";
 import { createRosterLookup } from "../lib/utils";
-import { DEFAULT_STANDINGS_COLUMN, isRaceLike } from "../types";
+import { DEFAULT_LAST_LAPS, DEFAULT_STANDINGS_COLUMN, isRaceLike } from "../types";
 
 /** Panel top-left corners on the 2560×1440 Modern canvas. */
 const STANDINGS_CORNER = { x: 53, y: 53 };
@@ -33,12 +33,18 @@ export function DirectorPage() {
 
 function DirectorView() {
   const { state, connected } = useOverlayWS();
-  const { camera, focusedDriverId } = useDirector();
+  const { camera, focusedDriverId, postNotice } = useDirector();
   // REST panel calls only; the mirror itself always renders the server's overlayState.
   const panels = useOverlayPanels(state.overlayState);
   // Panel grid + leaderboard picks; "open" always comes from the server's overlayState.
   const picks = usePickMachine(panels, state.overlayState);
   const { selectCamera, onLeaderboardRowClick } = useDirectorActions(panels, picks.handlePickClick);
+
+  const setLastLapsCount = async (laps: number) => {
+    const error = await panels.setLastLapsCount(laps);
+    if (error) postNotice("error", `Last laps failed: ${error}`);
+    return error;
+  };
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-surface font-body text-body-md text-on-surface antialiased">
@@ -72,7 +78,12 @@ function DirectorView() {
         />
         <CameraBar camera={camera} onSelect={selectCamera} />
         <PickPrompt pick={picks.pick} rosterById={createRosterLookup(state.roster)} />
-        <PanelGrid tiles={picks.tiles} onToggle={picks.toggle} />
+        <PanelGrid
+          tiles={picks.tiles}
+          onToggle={picks.toggle}
+          lastLapsCount={panels.panels.lastLaps?.laps ?? DEFAULT_LAST_LAPS}
+          onLastLapsCountChange={setLastLapsCount}
+        />
         <div className="absolute bottom-3 left-3 flex flex-col items-start gap-2">
           <DirectorNotice />
           {!connected && (

@@ -1,5 +1,6 @@
 import type { OverlayState, RosterEntry, StandingsColumn, StandingsSource } from "../../types";
-import { FUEL_COMPARE_MAX_DRIVERS } from "../../types";
+import { DEFAULT_LAST_LAPS, FUEL_COMPARE_MAX_DRIVERS, LAST_LAPS_MAX_DRIVERS, MAX_LAST_LAPS } from "../../types";
+import { LapCountInput } from "./LapCountInput";
 import type { PanelData, PanelKey } from "./PanelCard";
 import { PanelCard } from "./PanelCard";
 import { STANDINGS_COLUMNS } from "./standingsColumns";
@@ -15,6 +16,7 @@ export const PANEL_TITLES: Record<PanelKey, string> = {
   trackMap: "Track map",
   fuelCompare: "Fuel compare",
   inputTelemetry: "Input telemetry",
+  lastLaps: "Last laps",
 };
 
 /** Slot tags for the two-driver compare panels (sector, car telemetry). */
@@ -22,6 +24,9 @@ export const COMPARE_TAGS = ["A", "B"];
 
 /** Slot tags for the fuel compare panel, one per card. */
 export const FUEL_COMPARE_TAGS = ["A", "B", "C"].slice(0, FUEL_COMPARE_MAX_DRIVERS);
+
+/** Slot tags for the last laps panel, one per driver. */
+export const LAST_LAPS_TAGS = ["A", "B", "C"].slice(0, LAST_LAPS_MAX_DRIVERS);
 
 /** Single-driver panels (DRV) sit in the narrow row, so they get the short copy. */
 const EMPTY_SLOT = (tag: string): SlotData => ({
@@ -121,6 +126,12 @@ export function buildPanels(
       live: overlayState.inputTelemetry?.visible ?? false,
       slots: [slotFor(roster, photos, "DRV", overlayState.inputTelemetry?.driverId)],
     },
+    {
+      key: "lastLaps",
+      title: PANEL_TITLES.lastLaps,
+      live: overlayState.lastLaps?.visible ?? false,
+      slots: slotsFor(roster, photos, overlayState.lastLaps?.driverIds ?? [], LAST_LAPS_TAGS),
+    },
   ];
 }
 
@@ -188,11 +199,13 @@ export function OverlaysPage({
   error,
   standingsSource,
   standingsColumn,
+  lastLapsCount = DEFAULT_LAST_LAPS,
   isRace,
   onSlotClick,
   onToggle,
   onStandingsSourceChange,
   onStandingsColumnChange,
+  onLastLapsCountChange,
 }: {
   panels: PanelData[];
   busy: PanelKey | null;
@@ -200,12 +213,16 @@ export function OverlaysPage({
   standingsSource: StandingsSource;
   /** Leaderboard right-hand column; only switchable in race/endurance. */
   standingsColumn: StandingsColumn;
+  /** How many laps the last laps panel shows; missing on older relays. */
+  lastLapsCount?: number;
   /** Race or endurance (`isRaceLike`). */
   isRace: boolean;
   onSlotClick: (panelKey: PanelKey, tag: string) => void;
   onToggle: (panelKey: PanelKey) => void;
   onStandingsSourceChange: (source: StandingsSource) => void;
   onStandingsColumnChange: (column: StandingsColumn) => void;
+  /** Resolves to an error message, or null on success. */
+  onLastLapsCountChange: (laps: number) => Promise<string | null>;
 }) {
   const byKey = new Map(panels.map((p) => [p.key, p] as const));
   const rows = LAYOUT.map((row) => ({
@@ -284,6 +301,12 @@ export function OverlaysPage({
                     </>
                   )}
                   {panel.key === "trackMap" && <TrackMapBody />}
+                  {panel.key === "lastLaps" && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-body text-label-sm text-on-surface-muted">Laps to show (1–{MAX_LAST_LAPS})</span>
+                      <LapCountInput value={lastLapsCount} onCommit={onLastLapsCountChange} />
+                    </div>
+                  )}
                 </PanelCard>
               ))}
             </Grid>
