@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { DriverState } from "../../../types";
 
 /**
- * Lap 1 isn't a flying lap (its time is meaningless) and lap 2 is everyone's
- * first flying lap (a new best every few seconds), so only a session best set
- * on lap 3 or later is announced. Laps 1–2 still count toward the best to beat.
+ * Lap 1 isn't a flying lap (its time is meaningless), so only a session best
+ * set on lap 2 or later is announced; lap 1 still counts toward the best to
+ * beat. Set to 3 to also skip lap 2, everyone's first flying lap (a new best
+ * every few seconds).
  */
-export const MIN_NOTICE_LAP = 3;
+export const MIN_NOTICE_LAP = 2;
 /** How long a notice stays up, entrance included. */
 export const NOTICE_HOLD_MS = 7000;
 

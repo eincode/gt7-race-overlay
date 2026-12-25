@@ -4,22 +4,18 @@ import type { StandingRow } from "../../../hooks/useStandings";
 import { driverPhotoUrl } from "../../../lib/photos";
 import type { RosterEntry } from "../../../types";
 import type { OverlayData } from "../../../types";
-import {
-  lapBoxWipe,
-  lapCounterSlideFromBehindLapBox,
-  leaderboardDuration,
-  leaderboardRowWipe,
-  photoRiseFromNameBar,
-  type RowPosition,
-} from "./animations";
+import { MOVE, panelPieces } from "./animations";
 import { carName } from "./car";
 import { Flag } from "./Flag";
 import { showcaseStyles as C } from "./styles";
 
-/** The subtitle bar wipes in after the name bar, like the leaderboard's first row. */
-const SUBTITLE_POSITION: RowPosition = { fromTop: 0, fromBottom: 0 };
-/** Header pieces (position, name, photo) leave once the subtitle bar has wiped out. */
-const HEADER_EXIT_DELAY = leaderboardDuration(1);
+/** Pieces in the order they come in (PANEL_STAGGER apart); they leave in reverse. */
+const [positionWipe, nameSlide, carWipe, photoRise] = panelPieces([
+  MOVE.boxWipeDown,
+  MOVE.slideFromBehind,
+  MOVE.rowWipe,
+  MOVE.riseFromBelow,
+]);
 
 interface Props {
   state: OverlayData;
@@ -41,18 +37,18 @@ export function DriverShowcase({ state, standings }: Props) {
           <Photo entry={entry} />
 
           <div style={C.nameRow}>
-            <motion.div custom={HEADER_EXIT_DELAY} variants={lapBoxWipe} style={C.position}>
+            <motion.div variants={positionWipe} style={C.position}>
               {standings.find((s) => s.id === driverId)?.rank ?? "–"}
             </motion.div>
             <div style={C.nameSlot}>
-              <motion.div custom={HEADER_EXIT_DELAY} variants={lapCounterSlideFromBehindLapBox} style={C.nameBox}>
+              <motion.div variants={nameSlide} style={C.nameBox}>
                 <span style={C.name}>{entry.name}</span>
                 <Flag country={entry.country} style={C.flag} />
               </motion.div>
             </div>
           </div>
 
-          <motion.div custom={SUBTITLE_POSITION} variants={leaderboardRowWipe} style={C.subtitleRow}>
+          <motion.div variants={carWipe} style={C.subtitleRow}>
             {entry.psnId && (
               <div style={C.psnId}>
                 <span style={C.subtitleText}>{entry.psnId}</span>
@@ -72,8 +68,7 @@ export function DriverShowcase({ state, standings }: Props) {
 function Photo({ entry }: { entry: RosterEntry }) {
   return (
     <motion.img
-      custom={HEADER_EXIT_DELAY}
-      variants={photoRiseFromNameBar}
+      variants={photoRise}
       src={driverPhotoUrl(entry) ?? placeholderPhoto}
       alt={entry.name}
       style={C.photo}

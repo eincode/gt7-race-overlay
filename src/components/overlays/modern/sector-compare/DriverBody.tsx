@@ -1,7 +1,7 @@
 import { motion } from "motion/react";
 import { fmtSectorMs } from "../../../../lib/utils";
 import type { SectorStatus } from "../../../../types";
-import { sideWipeFromCentre, type SideCustom } from "../animations";
+import type { Side } from "../animations";
 import {
   bestLapStyle,
   sectorChipStyle,
@@ -9,9 +9,10 @@ import {
   sectorStyles as X,
   sectorTimeStyle,
 } from "../styles";
+import { bodyWipe } from "./pieces";
 
 interface Props {
-  custom: SideCustom;
+  side: Side;
   carName: string | null;
   /** One per sector of the lap, chips in sector order. */
   sectorStatus: SectorStatus[];
@@ -32,7 +33,7 @@ function formatDelta(ms: number) {
 
 /** Car and lap details towards the outer edge, the sector time next to the centre column. */
 export function DriverBody({
-  custom,
+  side,
   carName,
   sectorStatus,
   comparedSector,
@@ -42,13 +43,12 @@ export function DriverBody({
   live,
   deltaMs,
 }: Props) {
-  const isLeft = custom.side === "left";
+  const isLeft = side === "left";
   const outerEdge = isLeft ? "flex-start" : "flex-end";
 
   return (
     <motion.div
-      custom={custom}
-      variants={sideWipeFromCentre}
+      variants={bodyWipe[side]}
       style={{
         ...X.body,
         gridColumn: isLeft ? 1 : 3,

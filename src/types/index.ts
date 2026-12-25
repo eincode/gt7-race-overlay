@@ -201,7 +201,17 @@ export interface StandingsRow {
   lapsDown?: number;
 }
 
-export type WSMessage = RosterBroadcast | StateBroadcast;
+/**
+ * Sent once to every overlay client when a director message goes out
+ * (`POST /messages`), with its recipients. Not replayed on reconnect.
+ */
+export interface MessageBroadcast {
+  type: "message";
+  message: DriverMessage;
+  to: MessageTarget;
+}
+
+export type WSMessage = RosterBroadcast | StateBroadcast | MessageBroadcast;
 
 // ── Shared overlay prop types ───────────────────────────────────────────────
 
@@ -214,6 +224,8 @@ export interface OverlayData {
   focusedId: number | null;
   overlayState: OverlayState;
   standingsV2: StandingsRow[];
+  /** The latest director message seen on this connection (null until one arrives). */
+  lastMessage: Omit<MessageBroadcast, "type"> | null;
 }
 
 // ── REST response shapes ────────────────────────────────────────────────────

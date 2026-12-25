@@ -12,10 +12,10 @@ import { createRosterLookup, fmtDuration } from "../../../lib/utils";
 import { DEFAULT_STANDINGS_COLUMN, DEFAULT_STANDINGS_SOURCE, isRaceLike, type OverlayData } from "../../../types";
 import { formatLap } from "../../../lib/utils";
 import {
-  lapBoxWipe,
-  lapCounterSlideFromBehindLapBox,
-  leaderboardDuration,
-  raceNameSlideFromBehindLapCounter,
+  leaderboardColumnTitleSlide as columnTitleSlide,
+  leaderboardCounterSlide as counterSlide,
+  leaderboardHeaderBoxWipe as headerBoxWipe,
+  leaderboardHeaderExitDelay,
 } from "./animations";
 import { Battle } from "./Battle";
 import { DriverShowcase } from "./DriverShowcase";
@@ -24,11 +24,12 @@ import { FastestLap } from "./FastestLap";
 import { FuelCompare } from "./FuelCompare";
 import { InputTelemetry } from "./InputTelemetry";
 import { Leaderboard, type LeaderboardEntry, type LeaderboardRowClick } from "./Leaderboard";
+import { MessageNotice } from "./MessageNotice";
 import { SectorCompare } from "./SectorCompare";
 import { intervalDebugEnabled, intervalDebugReason } from "./intervalDebug";
 import { columnTitle, formatDetail } from "./standingsDetail";
 import { TrackMap } from "./TrackMap";
-import { raceTitle, S } from "./styles";
+import { raceTitle, S, topCentreStyles } from "./styles";
 import { useEnduranceCountdown } from "./useEnduranceCountdown";
 import { WipeSwapText } from "./WipeSwapText";
 
@@ -41,6 +42,13 @@ function headerLabel({ mode, phase }: OverlayData["raceState"]): { label: string
   if (phase === "finished") return { label: "FINISH", counter: null };
   if (phase === "finalLap") return { label: "FINAL LAP", counter: null };
   return mode === "endurance" ? { label: "TIME", counter: "time" } : { label: "LAP", counter: "laps" };
+}
+
+/** Litres for the leaderboard's in-pit fuel box ("23.4"), or null without fuel data. */
+function pitFuelText(driver: OverlayData["drivers"][number] | undefined): string | null {
+  const t = driver?.telemetry;
+  if (!t || !(t.fuelCapacity > 0) || !Number.isFinite(t.fuelLevel)) return null;
+  return Math.max(0, t.fuelLevel).toFixed(1);
 }
 
 export function Modern({
@@ -83,6 +91,11 @@ export function Modern({
   const debugInterval = debug && isRace && column === "gap";
   const debugCtx = { standingsV2: state.standingsV2, drivers, source: standingsSource };
 
+  // Live, so the finish box comes out as the driver crosses the line. Only ever set in a race.
+  const finishedIds = new Set(
+    isRace ? state.standingsV2.flatMap((s) => (s.finished && s.driverId !== null ? [Number(s.driverId)] : [])) : [],
+  );
+
   const entries: LeaderboardEntry[] = standings.map((row, i) => {
     const { id, unknown } = row;
     if (unknown) {
@@ -97,7 +110,11 @@ export function Modern({
       };
     }
     const bestLapMs = bestLaps.get(id) ?? drivers[id]?.telemetry?.bestLaptime ?? 0;
-    const pit = pits.get(id);
+    const finished = finishedIds.has(id);
+    // The finish box takes the PIT tag's place: nothing that happens on the cooldown lap is a stop.
+    const pit = finished ? undefined : pits.get(id);
+    // Live fuel (every frame, so it climbs while refuelling); shown only while actually in the pits.
+    const fuel = pit?.kind === "live" ? pitFuelText(drivers[id]) : null;
     // Race: the chosen column (interval by default, "--" for the leader); otherwise each driver's best lap.
     const { text, unit } = isRace
       ? formatDetail(column, { ...row, bestLapMs })
@@ -111,32 +128,37 @@ export function Modern({
       ...(unit && { unit }),
       // A column switch (or a mode change) wipes the box over to the new values.
       detailKey: isRace ? column : mode,
-      pit: pit && { time: formatPitTime(pit.ms), final: pit.kind === "final" },
+      pit: pit && {
+        time: formatPitTime(pit.ms),
+        final: pit.kind === "final",
+        ...(pit.kind === "live" && fuel !== null && { fuel }),
+      },
+      ...(finished && { finished }),
       ...(reason && { debug: reason }),
     };
   });
 
   const { label, counter } = headerLabel(raceState);
-  const leaderboardExitDuration = leaderboardDuration(entries.length);
+  const headerExitDelay = leaderboardHeaderExitDelay(entries.length);
 
   return (
     <div style={S.root}>
       <AnimatePresence>
         {overlayState.standings.visible && (
           <motion.div key="panel" initial="hidden" animate="visible" exit="exit" style={S.panel}>
-            <motion.div custom={leaderboardExitDuration} variants={lapBoxWipe} style={S.raceName}>
+            <motion.div custom={headerExitDelay} variants={headerBoxWipe} style={S.raceName}>
               {raceTitle(state.session?.name)}
             </motion.div>
 
             <div style={S.table}>
               <div style={S.sessionRow}>
-                <motion.div custom={leaderboardExitDuration} variants={lapBoxWipe} style={S.session}>
+                <motion.div custom={headerExitDelay} variants={headerBoxWipe} style={S.session}>
                   <span style={S.lap}>{label}</span>
                   {counter && (
                     <div style={S.counterSlot}>
                       <motion.div
-                        custom={leaderboardExitDuration}
-                        variants={lapCounterSlideFromBehindLapBox}
+                        custom={headerExitDelay}
+                        variants={counterSlide}
                         style={S.counter}
                       >
                         {counter === "time" ? (
@@ -159,8 +181,8 @@ export function Modern({
 
                 <div style={S.columnTitleSlot}>
                   <motion.div
-                    custom={leaderboardExitDuration}
-                    variants={raceNameSlideFromBehindLapCounter}
+                    custom={headerExitDelay}
+                    variants={columnTitleSlide}
                     style={S.columnTitle}
                   >
                     <WipeSwapText text={columnTitle(isRace, column)} />
@@ -185,7 +207,10 @@ export function Modern({
       <Battle state={state} standings={standings} />
       <FuelCompare state={state} standings={standings} fuelPerLap={fuelPerLap} />
       <InputTelemetry state={state} />
-      <FastestLap state={state} />
+      <div style={topCentreStyles.stack}>
+        <FastestLap state={state} />
+        <MessageNotice state={state} />
+      </div>
     </div>
   );
 }

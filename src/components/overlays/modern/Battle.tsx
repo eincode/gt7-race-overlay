@@ -1,21 +1,20 @@
 import { AnimatePresence, motion } from "motion/react";
 import type { StandingRow } from "../../../hooks/useStandings";
 import type { OverlayData } from "../../../types";
-import {
-  barDropFromAbove,
-  lapBoxWipe,
-  leaderboardDuration,
-  sideSlideFromBehindCentre,
-  sideWipeFromCentre,
-  type Side,
-  type SideCustom,
-} from "./animations";
+import { MOVE, panelPieces, type Side } from "./animations";
 import { Flag } from "./Flag";
 import { battlePositionStyle, battleStyles as B } from "./styles";
 
-/** Header pieces (gap, names, label) leave once the position boxes have wiped back in. */
-const HEADER_EXIT_DELAY = leaderboardDuration(1);
-const sideCustom = (side: Side): SideCustom => ({ side, exitDelay: HEADER_EXIT_DELAY });
+/**
+ * Pieces in the order they come in (PANEL_STAGGER apart): the gap, both
+ * names, both positions, the "Battle for" bar. They leave in reverse.
+ */
+const [gapWipe, nameSlide, positionWipe, labelDrop] = panelPieces([
+  MOVE.boxWipeDown,
+  MOVE.sideSlideFromCentre,
+  MOVE.sideWipeFromCentre,
+  MOVE.barDrop,
+]);
 
 function ordinalSuffix(n: number) {
   const lastTwo = n % 100;
@@ -71,14 +70,14 @@ export function Battle({ state, standings }: Props) {
           <Position side="left" rank={ahead.rank} />
           <Name side="left" entry={roster.find((r) => r.id === ahead.id)} id={ahead.id} />
 
-          <motion.div custom={HEADER_EXIT_DELAY} variants={lapBoxWipe} style={B.gap}>
+          <motion.div variants={gapWipe} style={B.gap}>
             {gap}
           </motion.div>
 
           <Name side="right" entry={roster.find((r) => r.id === behind.id)} id={behind.id} />
           <Position side="right" rank={behind.rank} />
 
-          <motion.div custom={HEADER_EXIT_DELAY} variants={barDropFromAbove} style={B.label}>
+          <motion.div variants={labelDrop} style={B.label}>
             Battle for {ahead.rank}
             <span style={{ textTransform: "none" }}>{ordinalSuffix(ahead.rank)}</span>
           </motion.div>
@@ -91,8 +90,7 @@ export function Battle({ state, standings }: Props) {
 function Position({ side, rank }: { side: Side; rank: number }) {
   return (
     <motion.div
-      custom={sideCustom(side)}
-      variants={sideWipeFromCentre}
+      variants={positionWipe[side]}
       style={battlePositionStyle(side === "left" ? 1 : 5, rank === 1)}
     >
       <span style={B.positionText}>
@@ -108,8 +106,7 @@ function Name({ side, entry, id }: { side: Side; entry: { name: string; country:
   return (
     <div style={{ ...B.nameSlot, gridColumn: side === "left" ? 2 : 4 }}>
       <motion.div
-        custom={sideCustom(side)}
-        variants={sideSlideFromBehindCentre}
+        variants={nameSlide[side]}
         style={{ ...B.nameBox, justifyContent: side === "left" ? "flex-end" : "flex-start" }}
       >
         <Flag country={entry?.country ?? ""} style={B.flag} />

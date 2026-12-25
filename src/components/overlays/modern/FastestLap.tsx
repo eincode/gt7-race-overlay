@@ -1,21 +1,21 @@
 import { AnimatePresence, motion } from "motion/react";
 import { formatLap } from "../../../lib/utils";
 import type { OverlayData } from "../../../types";
-import {
-  barDropFromAbove,
-  lapBoxWipe,
-  lapCounterSlideFromBehindLapBox,
-  raceNameSlideFromBehindLapCounter,
-} from "./animations";
+import { MOVE, panelPieces } from "./animations";
 import { Flag } from "./Flag";
 import { fastestLapStyles as F } from "./styles";
 import { useFastestLapNotice } from "./useFastestLapNotice";
 
-/** Pieces leave right to left (time and bar first), the header timings played backwards. */
-const EXIT_DELAY = 0;
+/** Pieces in the order they come in (PANEL_STAGGER apart); they leave in reverse (bar first). */
+const [labelWipe, nameSlide, timeSlide, barDrop] = panelPieces([
+  MOVE.boxWipeDown,
+  MOVE.slideFromBehind,
+  MOVE.slideFromBehindSlow,
+  MOVE.barDrop,
+]);
 
 /**
- * Top-centre notice when a driver sets a new session-best lap on lap 3 or
+ * Top-centre notice when a driver sets a new session-best lap on lap 2 or
  * later (see useFastestLapNotice). Automatic: no control panel toggle.
  */
 export function FastestLap({ state }: { state: OverlayData }) {
@@ -28,23 +28,23 @@ export function FastestLap({ state }: { state: OverlayData }) {
       {notice && (
         <motion.div key={notice.id} initial="hidden" animate="visible" exit="exit" style={F.panel}>
           <div style={F.row}>
-            <motion.div custom={EXIT_DELAY} variants={lapBoxWipe} style={F.label}>
+            <motion.div variants={labelWipe} style={F.label}>
               FASTEST LAP
             </motion.div>
             <div style={F.slot}>
-              <motion.div custom={EXIT_DELAY} variants={lapCounterSlideFromBehindLapBox} style={F.nameBox}>
+              <motion.div variants={nameSlide} style={F.nameBox}>
                 <Flag country={entry?.country ?? ""} style={F.flag} />
                 <span style={F.name}>{entry?.name ?? `#${notice.driverId}`}</span>
               </motion.div>
             </div>
             <div style={F.slot}>
-              <motion.div custom={EXIT_DELAY} variants={raceNameSlideFromBehindLapCounter} style={F.timeBox}>
+              <motion.div variants={timeSlide} style={F.timeBox}>
                 {formatLap(notice.lapMs / 1000)}
               </motion.div>
             </div>
           </div>
 
-          <motion.div custom={EXIT_DELAY} variants={barDropFromAbove} style={F.bar}>
+          <motion.div variants={barDrop} style={F.bar}>
             <span>LAP {notice.lap}</span>
             {notice.improvementMs != null && (
               <>

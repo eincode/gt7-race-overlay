@@ -32,6 +32,7 @@ const DEFAULT_STATE: OverlayData = {
   focusedId: null,
   overlayState: DEFAULT_OVERLAY_STATE,
   standingsV2: [],
+  lastMessage: null,
 };
 
 const RECONNECT_DELAY_MS = 3000;
@@ -72,6 +73,8 @@ export function useOverlayWS() {
             session: msg.session,
             roster: msg.roster,
           }));
+        } else if (msg.type === "message") {
+          setState((prev) => ({ ...prev, lastMessage: { message: msg.message, to: msg.to } }));
         } else if (msg.type === "state") {
           setHasState(true);
           setState((prev) => {

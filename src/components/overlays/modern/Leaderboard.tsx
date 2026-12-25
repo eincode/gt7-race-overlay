@@ -2,8 +2,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { UNKNOWN_TEXT_OPACITY } from "../../../hooks/useStandings";
 import { Flag } from "./Flag";
+import { FuelIcon } from "./fuel-compare/FuelIcon";
 import {
+  finishSlideFromBehindRow,
   leaderboardRowWipeThenUnclip,
+  pitFuelSlideFromBehindTag,
   pitTagSlideFromBehindTimer,
   pitTimerTextSlide,
   pitTimerWipe,
@@ -12,6 +15,7 @@ import {
   type RowPosition,
 } from "./animations";
 import {
+  finishStyles as F,
   leaderboardStyles as L,
   pitStyles as P,
   intervalDebugStyle,
@@ -38,8 +42,13 @@ export interface LeaderboardEntry {
   detailKey?: string;
   /** A position no driver reported: name and gap text are dimmed. */
   unknown?: boolean;
-  /** Set while in the pits, or while a completed stop's time is held: the gap box shows `pit.time` over `detail`, with a PIT tag past the row's right edge. */
-  pit?: { time: string; final: boolean };
+  /**
+   * Set while in the pits, or while a completed stop's time is held: the gap box shows `pit.time` over `detail`, with a PIT tag past the row's right edge.
+   * `fuel` (litres, e.g. "23.4"): only while in the pits with fuel data; a fuel box beside the PIT tag.
+   */
+  pit?: { time: string; final: boolean; fuel?: string };
+  /** Race/endurance only: has taken the chequered flag; a checkerboard box sits past the row's right edge. */
+  finished?: boolean;
   /** Debug only (`?debug`): why the Interval box shows no time, drawn past the row's right edge. */
   debug?: string;
 }
@@ -72,6 +81,8 @@ function sameEntries(a: LeaderboardProps, b: LeaderboardProps) {
         x.unknown === y.unknown &&
         x.pit?.time === y.pit?.time &&
         x.pit?.final === y.pit?.final &&
+        x.pit?.fuel === y.pit?.fuel &&
+        x.finished === y.finished &&
         x.debug === y.debug
       );
     })
@@ -181,7 +192,7 @@ export const Leaderboard = memo(function Leaderboard({ entries, onRowClick, high
     <div style={L.list}>
       {entries.map((entry, index) => {
         const isLeader = index === 0;
-        const position: RowPosition = { fromTop: index, fromBottom: entries.length - 1 - index };
+        const position: RowPosition = { fromTop: index, fromBottom: entries.length - 1 - index, finished: entry.finished };
         const textOpacity = entry.unknown ? UNKNOWN_TEXT_OPACITY : 1;
         const onClick =
           onRowClick && !entry.unknown
@@ -241,6 +252,39 @@ export const Leaderboard = memo(function Leaderboard({ entries, onRowClick, high
                   >
                     PIT
                   </motion.div>
+                )}
+              </AnimatePresence>
+              <AnimatePresence>
+                {entry.pit?.fuel !== undefined && (
+                  <motion.div
+                    key="pit-fuel"
+                    initial="hidden"
+                    animate="visible"
+                    exit="hidden"
+                    variants={pitFuelSlideFromBehindTag}
+                    style={P.fuelBox}
+                  >
+                    <FuelIcon style={P.fuelBoxIcon} />
+                    <span>
+                      {entry.pit.fuel}
+                      <span style={P.fuelBoxUnit}>L</span>
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+            <div style={F.slotPastRow}>
+              {/* initial={false}: a row that comes in already finished has its box in place, under the row's own wipe. */}
+              <AnimatePresence initial={false}>
+                {entry.finished && (
+                  <motion.div
+                    key="finish"
+                    initial="hidden"
+                    animate="visible"
+                    exit="hidden"
+                    variants={finishSlideFromBehindRow}
+                    style={F.box}
+                  />
                 )}
               </AnimatePresence>
             </div>

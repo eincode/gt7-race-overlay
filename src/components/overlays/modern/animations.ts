@@ -7,6 +7,8 @@ const COLLAPSED_TO_LEFT_EDGE = "inset(0% 100% 0% 0%)";
 const COLLAPSED_TO_RIGHT_EDGE = "inset(0% 0% 0% 100%)";
 const COLLAPSED_TO_BOTTOM_EDGE = "inset(100% 0% 0% 0%)";
 const UNCLIPPED = "inset(0% 0% 0% 0%)";
+/** Open past a leaderboard row's right edge, far enough to show the finish box there (69px past a 557px row). */
+const UNCLIPPED_PAST_ROW = "inset(0% -13% 0% 0%)";
 const TUCKED_BEHIND_PREVIOUS_BOX = "-100%";
 const TUCKED_BEHIND_NEXT_BOX = "100%";
 
@@ -35,6 +37,8 @@ function playedBackwards(timing: Timing): Timing {
 export interface RowPosition {
   fromTop: number;
   fromBottom: number;
+  /** The row has a finish box past its right edge: its wipe runs on over it. */
+  finished?: boolean;
 }
 
 function leaderboardRowTiming(staggerSlot: number): Timing {
@@ -93,17 +97,20 @@ export const leaderboardRowWipe: Variants = {
  * The leaderboard's own row wipe: like leaderboardRowWipe, but the clip is
  * dropped once the row is in, so the PIT tag hanging off the row's right
  * edge isn't clipped. The exit starts from an explicit unclipped inset,
- * since "none" can't be interpolated.
+ * since "none" can't be interpolated. A finished driver's wipe runs on over
+ * the finish box, so it comes and goes with the row. The rows come in as the slot after the
+ * leaderboard's staggered header (see LEADERBOARD_HEADER_SLOTS), keeping
+ * their own ROW_STAGGER between rows.
  */
 export const leaderboardRowWipeThenUnclip: Variants = {
   hidden: { clipPath: COLLAPSED_TO_LEFT_EDGE },
-  visible: ({ fromTop }: RowPosition) => ({
-    clipPath: UNCLIPPED,
-    transition: delayedBy(leaderboardRowTiming(fromTop), LAP_BOX_WIPE_DURATION),
+  visible: ({ fromTop, finished }: RowPosition) => ({
+    clipPath: finished ? UNCLIPPED_PAST_ROW : UNCLIPPED,
+    transition: delayedBy(leaderboardRowTiming(fromTop), LEADERBOARD_HEADER_SLOTS * PANEL_STAGGER),
     transitionEnd: { clipPath: "none" },
   }),
-  exit: ({ fromBottom }: RowPosition) => ({
-    clipPath: [UNCLIPPED, COLLAPSED_TO_LEFT_EDGE],
+  exit: ({ fromBottom, finished }: RowPosition) => ({
+    clipPath: [finished ? UNCLIPPED_PAST_ROW : UNCLIPPED, COLLAPSED_TO_LEFT_EDGE],
     transition: leaderboardRowTiming(fromBottom),
   }),
 };
@@ -115,89 +122,112 @@ export const rowReorder: Transition = {
   layout: { duration: REORDER_DURATION, ease: [0.65, 0, 0.35, 1] },
 };
 
-/**
- * Exit delay for a header that ends at the counter box (no race-name box):
- * subtracts the race name's slot from the backwards timings, so the counter
- * starts leaving as soon as `afterSeconds` is up instead of idling first.
- */
-export function shortHeaderExitDelay(afterSeconds: number) {
-  const raceNameSlot = headerDuration - (lapCounterTiming.delay + lapCounterTiming.duration);
-  return afterSeconds - raceNameSlot;
-}
+// ── Staggered panels ────────────────────────────────────────────────────────
+// Every Modern panel but the results pages is built from pieces that start
+// PANEL_STAGGER apart, in the order the panel lists them, and leave in reverse
+// (the last piece in is the first out). Each piece keeps the duration and
+// easing of the move it makes. Mirrored pieces either side of a centre box
+// share a slot.
 
-// ── Mirrored pieces either side of a centre box (sector compare) ────────────
+/** Seconds between the starts of a panel's consecutive pieces. */
+export const PANEL_STAGGER = 0.2;
 
 export type Side = "left" | "right";
 
-/** `custom` for the mirrored variants: which side of the centre box, and the exit delay. */
-export interface SideCustom {
-  side: Side;
-  exitDelay: number;
+/** How one piece comes in: its hidden and shown poses, and its timing (the delay is set by its slot). */
+export interface Move {
+  hidden: TargetAndTransition;
+  shown: TargetAndTransition;
+  timing: Timing;
 }
 
 const tuckedBehindCentre = (side: Side) =>
   side === "left" ? TUCKED_BEHIND_NEXT_BOX : TUCKED_BEHIND_PREVIOUS_BOX;
 const collapsedTowardCentre = (side: Side) =>
   side === "left" ? COLLAPSED_TO_RIGHT_EDGE : COLLAPSED_TO_LEFT_EDGE;
+const bothSides = (move: (side: Side) => Move): Record<Side, Move> => ({ left: move("left"), right: move("right") });
 
-/** Like the lap counter, but slides out either way from behind a centre box. */
-export const sideSlideFromBehindCentre: Variants = {
-  hidden: ({ side }: SideCustom) => ({ x: tuckedBehindCentre(side) }),
-  visible: { x: 0, transition: lapCounterTiming },
-  exit: ({ side, exitDelay }: SideCustom) => ({
-    x: tuckedBehindCentre(side),
-    transition: delayedBy(playedBackwards(lapCounterTiming), exitDelay),
-  }),
-};
+const rowTiming = leaderboardRowTiming(0);
 
-/** Like a leaderboard row, but wipes outward from the centre box on either side. */
-export const sideWipeFromCentre: Variants = {
-  hidden: ({ side }: SideCustom) => ({ clipPath: collapsedTowardCentre(side) }),
-  visible: {
-    clipPath: UNCLIPPED,
-    transition: delayedBy(leaderboardRowTiming(0), LAP_BOX_WIPE_DURATION),
-  },
-  exit: ({ side }: SideCustom) => ({
-    clipPath: collapsedTowardCentre(side),
-    transition: leaderboardRowTiming(0),
-  }),
-};
+export const MOVE = {
+  /** Wipes down from its top edge (the leaderboard's lap box). */
+  boxWipeDown: { hidden: { clipPath: COLLAPSED_TO_TOP_EDGE }, shown: { clipPath: UNCLIPPED }, timing: lapBoxTiming },
+  /** Slides out from behind the box on its left (the lap counter). */
+  slideFromBehind: { hidden: { x: TUCKED_BEHIND_PREVIOUS_BOX }, shown: { x: 0 }, timing: lapCounterTiming },
+  /** The same slide, a touch slower (the race name, third in the header). */
+  slideFromBehindSlow: { hidden: { x: TUCKED_BEHIND_PREVIOUS_BOX }, shown: { x: 0 }, timing: raceNameTiming },
+  /** Wipes in from its left edge (a leaderboard row). */
+  rowWipe: { hidden: { clipPath: COLLAPSED_TO_LEFT_EDGE }, shown: { clipPath: UNCLIPPED }, timing: rowTiming },
+  /** A bar under a header, dropping down from its top edge. */
+  barDrop: { hidden: { clipPath: COLLAPSED_TO_TOP_EDGE }, shown: { clipPath: UNCLIPPED }, timing: raceNameTiming },
+  /** Rises out of the bar below it (the showcase photo). */
+  riseFromBelow: { hidden: { clipPath: COLLAPSED_TO_BOTTOM_EDGE }, shown: { clipPath: UNCLIPPED }, timing: raceNameTiming },
+  /** Slides out either way from behind a centre box. */
+  sideSlideFromCentre: bothSides((side) => ({
+    hidden: { x: tuckedBehindCentre(side) },
+    shown: { x: 0 },
+    timing: lapCounterTiming,
+  })),
+  /** Wipes outward from a centre box on either side. */
+  sideWipeFromCentre: bothSides((side) => ({
+    hidden: { clipPath: collapsedTowardCentre(side) },
+    shown: { clipPath: UNCLIPPED },
+    timing: rowTiming,
+  })),
+} satisfies Record<string, Move | Record<Side, Move>>;
 
-// ── Driver showcase ─────────────────────────────────────────────────────────
+type SlotMove = Move | Record<Side, Move>;
+type SlotVariants<M> = M extends Move ? Variants : Record<Side, Variants>;
 
-/** Rises out of the name bar below it, in the race name's slot of the header timings. */
-export const photoRiseFromNameBar: Variants = {
-  hidden: { clipPath: COLLAPSED_TO_BOTTOM_EDGE },
-  visible: { clipPath: UNCLIPPED, transition: raceNameTiming },
-  exit: (exitDelay: number) => ({
-    clipPath: COLLAPSED_TO_BOTTOM_EDGE,
-    transition: delayedBy(playedBackwards(raceNameTiming), exitDelay),
-  }),
-};
+/**
+ * A piece in `slot` of a `slotCount`-slot panel. Its `custom` (seconds,
+ * optional) holds the exit back, for a panel whose exit first waits on
+ * something else (the leaderboard rows).
+ */
+function staggeredPiece({ hidden, shown, timing }: Move, slot: number, slotCount: number): Variants {
+  return {
+    hidden,
+    visible: { ...shown, transition: { ...timing, delay: slot * PANEL_STAGGER } },
+    exit: (exitAfter: number = 0) => ({
+      ...hidden,
+      transition: { ...timing, delay: exitAfter + (slotCount - 1 - slot) * PANEL_STAGGER },
+    }),
+  };
+}
 
-// ── Track map ───────────────────────────────────────────────────────────────
+/**
+ * Variants for a panel's pieces, one slot per move, in the order they come
+ * in. A mirrored move gives `{left, right}` variants sharing its slot.
+ */
+export function panelPieces<T extends readonly SlotMove[]>(moves: readonly [...T]): { [K in keyof T]: SlotVariants<T[K]> } {
+  return moves.map((move, slot) =>
+    "timing" in move
+      ? staggeredPiece(move as Move, slot, moves.length)
+      : {
+          left: staggeredPiece(move.left, slot, moves.length),
+          right: staggeredPiece(move.right, slot, moves.length),
+        },
+  ) as { [K in keyof T]: SlotVariants<T[K]> };
+}
 
-/** A lone box wiping down from its top edge on the lap box's timing, and back up once `exitDelay` is up. */
-export const boxWipeDown: Variants = {
-  hidden: { clipPath: COLLAPSED_TO_TOP_EDGE },
-  visible: { clipPath: UNCLIPPED, transition: lapBoxTiming },
-  exit: (exitDelay: number) => ({
-    clipPath: COLLAPSED_TO_TOP_EDGE,
-    transition: { ...lapBoxTiming, delay: exitDelay },
-  }),
-};
+/**
+ * The leaderboard header's pieces in the order they come in: race title +
+ * session box, lap counter, column title. The rows come in as the next slot,
+ * keeping their own ROW_STAGGER between rows (leaderboardRowWipeThenUnclip).
+ */
+const LEADERBOARD_HEADER_MOVES = [MOVE.boxWipeDown, MOVE.slideFromBehind, MOVE.slideFromBehindSlow] as const;
+const LEADERBOARD_HEADER_SLOTS = LEADERBOARD_HEADER_MOVES.length;
+export const [leaderboardHeaderBoxWipe, leaderboardCounterSlide, leaderboardColumnTitleSlide] =
+  panelPieces(LEADERBOARD_HEADER_MOVES);
 
-// ── Battle ──────────────────────────────────────────────────────────────────
-
-/** A bar under the header dropping down from its top edge, in the race name's slot of the header timings. */
-export const barDropFromAbove: Variants = {
-  hidden: { clipPath: COLLAPSED_TO_TOP_EDGE },
-  visible: { clipPath: UNCLIPPED, transition: raceNameTiming },
-  exit: (exitDelay: number) => ({
-    clipPath: COLLAPSED_TO_TOP_EDGE,
-    transition: delayedBy(playedBackwards(raceNameTiming), exitDelay),
-  }),
-};
+/**
+ * Exit hold (the header pieces' `custom`) for a leaderboard of `rowCount`
+ * rows: the header starts leaving one PANEL_STAGGER after the top row,
+ * which leaves last.
+ */
+export function leaderboardHeaderExitDelay(rowCount: number) {
+  return rowCount === 0 ? 0 : (rowCount - 1) * ROW_STAGGER + PANEL_STAGGER;
+}
 
 // ── Pit stop ────────────────────────────────────────────────────────────────
 // In: the yellow timer wipes in from the left with its text sliding in behind
@@ -239,6 +269,18 @@ export const wipedAwayUnderPitTimerWipe: Variants = {
 export const pitTagSlideFromBehindTimer: Variants = {
   hidden: { x: TUCKED_BEHIND_PREVIOUS_BOX, transition: { ...pitTagTiming, delay: 0 } },
   visible: { x: 0, transition: pitTagTiming },
+};
+
+/** Leaderboard: the fuel box sliding out from behind the PIT tag once the tag has landed; leaves first. */
+export const pitFuelSlideFromBehindTag: Variants = {
+  hidden: { x: TUCKED_BEHIND_PREVIOUS_BOX, transition: { ...pitTagTiming, delay: 0 } },
+  visible: { x: 0, transition: { ...pitTagTiming, delay: pitTagTiming.delay + PIT_TAG_SLIDE_DURATION * 0.8 } },
+};
+
+/** Leaderboard: the checkerboard finish box sliding out from behind the row. */
+export const finishSlideFromBehindRow: Variants = {
+  hidden: { x: TUCKED_BEHIND_PREVIOUS_BOX, transition: { ...pitTagTiming, delay: 0 } },
+  visible: { x: 0, transition: { ...pitTagTiming, delay: 0 } },
 };
 
 /** Opens room in a flex row for the timer and tag, and closes it once they're gone. */

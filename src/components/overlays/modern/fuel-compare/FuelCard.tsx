@@ -1,15 +1,6 @@
 import { motion } from "motion/react";
 import type { CSSProperties } from "react";
-import {
-  enteringAfter,
-  lapBoxWipe,
-  lapCounterSlideFromBehindLapBox,
-  leaderboardDuration,
-  leaderboardRowWipe,
-  shortHeaderExitDelay,
-  type DelayedCustom,
-  type RowPosition,
-} from "../animations";
+import { enteringAfter, MOVE, panelPieces, type DelayedCustom } from "../animations";
 import { Flag } from "../Flag";
 import { FuelIcon } from "./FuelIcon";
 import {
@@ -36,17 +27,19 @@ export interface FuelCardData {
   atFinish?: number | null;
 }
 
-const ROW_COUNT = 2;
-const BODY_POSITION: RowPosition = { fromTop: 0, fromBottom: 1 };
-const STATS_POSITION: RowPosition = { fromTop: 1, fromBottom: 0 };
-/** The two rows wipe back in first, then the header leaves like the telemetry panel's. */
-const HEADER_EXIT_DELAY = shortHeaderExitDelay(leaderboardDuration(ROW_COUNT));
 /** Below this per-lap figure, fuel use is treated as off (laps left can't be estimated). */
 const MIN_PER_LAP_L = 0.01;
 
-const positionBoxWipe = enteringAfter(lapBoxWipe);
-const nameSlide = enteringAfter(lapCounterSlideFromBehindLapBox);
-const rowWipe = enteringAfter(leaderboardRowWipe);
+/**
+ * Pieces in the order they come in (PANEL_STAGGER apart, after the card's
+ * enterDelay): position, name, level + gauge, stats. They leave in reverse.
+ */
+const [positionBoxWipe, nameSlide, bodyWipe, statsWipe] = panelPieces([
+  MOVE.boxWipeDown,
+  MOVE.slideFromBehind,
+  MOVE.rowWipe,
+  MOVE.rowWipe,
+]).map(enteringAfter);
 
 function lapsLeft({ litres, perLap }: FuelCardData) {
   if (litres == null || perLap == null || perLap < MIN_PER_LAP_L) return null;
@@ -60,7 +53,7 @@ function signedLitres(litres: number) {
 
 /** One driver's fuel: position and name, level and gauge, then per-lap use, laps left and (in a race) fuel at the flag. */
 export function FuelCard({ data, enterDelay }: { data: FuelCardData; enterDelay: number }) {
-  const delayed = <C,>(custom: C): DelayedCustom<C> => ({ enterDelay, custom });
+  const delayed: DelayedCustom = { enterDelay, custom: undefined };
   const fraction = data.litres != null && data.capacity > 0 ? Math.min(1, data.litres / data.capacity) : 0;
   const laps = lapsLeft(data);
   const level: FuelLevel = fraction < FUEL_CRITICAL_FRACTION ? "critical" : "ok";
@@ -69,18 +62,18 @@ export function FuelCard({ data, enterDelay }: { data: FuelCardData; enterDelay:
   return (
     <motion.div initial="hidden" animate="visible" exit="exit" style={F.card}>
       <div style={F.header}>
-        <motion.div custom={delayed(HEADER_EXIT_DELAY)} variants={positionBoxWipe} style={T.position}>
+        <motion.div custom={delayed} variants={positionBoxWipe} style={T.position}>
           {data.position > 0 ? data.position : "–"}
         </motion.div>
         <div style={T.nameSlot}>
-          <motion.div custom={delayed(HEADER_EXIT_DELAY)} variants={nameSlide} style={T.nameBox}>
+          <motion.div custom={delayed} variants={nameSlide} style={T.nameBox}>
             <Flag country={data.country} style={T.flag} />
             <span style={T.name}>{data.name}</span>
           </motion.div>
         </div>
       </div>
 
-      <motion.div custom={delayed(BODY_POSITION)} variants={rowWipe} style={F.body}>
+      <motion.div custom={delayed} variants={bodyWipe} style={F.body}>
         <div style={F.readout}>
           <span style={F.pctGroup}>
             <FuelIcon style={F.fuelIcon} />
@@ -101,7 +94,7 @@ export function FuelCard({ data, enterDelay }: { data: FuelCardData; enterDelay:
         </div>
       </motion.div>
 
-      <motion.div custom={delayed(STATS_POSITION)} variants={rowWipe} style={F.stats}>
+      <motion.div custom={delayed} variants={statsWipe} style={F.stats}>
         <Stat label="PER LAP" value={data.perLap != null ? `${data.perLap.toFixed(2)} L` : "—"} />
         <Stat label="LAPS LEFT" value={laps != null ? laps.toFixed(1) : "—"} />
         {data.atFinish !== undefined && (

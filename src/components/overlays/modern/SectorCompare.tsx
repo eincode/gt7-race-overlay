@@ -3,21 +3,11 @@ import type { StandingRow } from "../../../hooks/useStandings";
 import type { DriverState, OverlayData, SectorStatus } from "../../../types";
 import { formatLap } from "../../../lib/utils";
 import { useCurrentSector } from "../stencil/STCurrentSector/useCurrentSector";
-import {
-  lapBoxWipe,
-  leaderboardDuration,
-  shortHeaderExitDelay,
-  type Side,
-  type SideCustom,
-} from "./animations";
 import { carName } from "./car";
 import { DriverBody } from "./sector-compare/DriverBody";
 import { DriverHeader } from "./sector-compare/DriverHeader";
+import { centreWipe } from "./sector-compare/pieces";
 import { sectorStyles as X } from "./styles";
-
-/** Bodies wipe back into the centre first, then the headers and centre column leave like a short header. */
-const HEADER_EXIT_DELAY = shortHeaderExitDelay(leaderboardDuration(1));
-const sideCustom = (side: Side): SideCustom => ({ side, exitDelay: HEADER_EXIT_DELAY });
 
 interface Props {
   state: OverlayData;
@@ -64,18 +54,18 @@ export function SectorCompare({ state, standings, bestLaps }: Props) {
     <AnimatePresence mode="wait">
       {overlayState.sector.visible && data && a && b && (
         <motion.div key={pairKey} initial="hidden" animate="visible" exit="exit" style={X.panel}>
-          <DriverHeader custom={sideCustom("left")} position={a.position} name={data.dA.name} category={a.category} />
-          <motion.div custom={HEADER_EXIT_DELAY} variants={lapBoxWipe} style={X.centre}>
+          <DriverHeader side="left" position={a.position} name={data.dA.name} category={a.category} />
+          <motion.div variants={centreWipe} style={X.centre}>
             <div style={X.centreLabel}>SECTOR</div>
             <div style={X.centreBody}>
               <span style={X.sectorNumber}>{data.displaySectorIdx + 1}</span>
               <span style={X.sectorOf}>of {data.sectorCount}</span>
             </div>
           </motion.div>
-          <DriverHeader custom={sideCustom("right")} position={b.position} name={data.dB.name} category={b.category} />
+          <DriverHeader side="right" position={b.position} name={data.dB.name} category={b.category} />
 
           <DriverBody
-            custom={sideCustom("left")}
+            side="left"
             carName={a.carName}
             sectorStatus={a.sectorStatus}
             comparedSector={data.displaySectorIdx}
@@ -85,7 +75,7 @@ export function SectorCompare({ state, standings, bestLaps }: Props) {
             live={data.aColor === "dim"}
           />
           <DriverBody
-            custom={sideCustom("right")}
+            side="right"
             carName={b.carName}
             sectorStatus={b.sectorStatus}
             comparedSector={data.displaySectorIdx}

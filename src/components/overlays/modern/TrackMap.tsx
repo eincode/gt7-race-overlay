@@ -4,7 +4,7 @@ import type { StandingRow } from "../../../hooks/useStandings";
 import { useTrackMap } from "../../../hooks/useTrackMap";
 import { buildTrackPaths, carPosition, computeFit, px, py, type Pt } from "../../../lib/trackMap";
 import type { OverlayData } from "../../../types";
-import { boxWipeDown, leaderboardDuration, leaderboardRowWipe, type RowPosition } from "./animations";
+import { MOVE, panelPieces } from "./animations";
 import {
   ACCENT_RED,
   TRACK_MAP_HEIGHT,
@@ -34,10 +34,8 @@ const ARROW_POINTS = "14.5,0 -9.5,-10.5 -4,0 -9.5,10.5";
 /** Centerline samples ahead used for the fallback heading, to smooth recording noise. */
 const CENTERLINE_LOOKAHEAD = 3;
 
-/** The cars layer wipes in after the track, like the leaderboard's first row after the lap box. */
-const CARS_POSITION: RowPosition = { fromTop: 0, fromBottom: 0 };
-/** The track wipes back up once the cars have wiped out. */
-const TRACK_EXIT_DELAY = leaderboardDuration(1);
+/** The track, then the cars layer (PANEL_STAGGER apart); they leave in reverse. */
+const [trackWipe, carsWipe] = panelPieces([MOVE.boxWipeDown, MOVE.rowWipe]);
 
 interface Props {
   state: OverlayData;
@@ -89,7 +87,7 @@ export function TrackMap({ state, standings }: Props) {
     <AnimatePresence>
       {overlayState.trackMap.visible && paths && (
         <motion.div key={raceState.trackId} initial="hidden" animate="visible" exit="exit" style={M.map}>
-          <motion.div custom={TRACK_EXIT_DELAY} variants={boxWipeDown} style={M.layer}>
+          <motion.div variants={trackWipe} style={M.layer}>
             <svg width={TRACK_MAP_WIDTH} height={TRACK_MAP_HEIGHT} viewBox={VIEW_BOX} style={M.svg}>
               <g opacity={K.roadOpacity}>
                 <path d={paths.road} fill={K.road} stroke={K.road} strokeWidth={0.75} strokeLinejoin="round" />
@@ -102,7 +100,7 @@ export function TrackMap({ state, standings }: Props) {
             </svg>
           </motion.div>
 
-          <motion.div custom={CARS_POSITION} variants={leaderboardRowWipe} style={M.layer}>
+          <motion.div variants={carsWipe} style={M.layer}>
             <svg width={TRACK_MAP_WIDTH} height={TRACK_MAP_HEIGHT} viewBox={VIEW_BOX} style={M.svg}>
               {drawOrder.map((c) => (
                 <polygon

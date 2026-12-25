@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { SectorStatus } from "../../../types";
+import type { MessageLevel, SectorStatus } from "../../../types";
 
 export const ACCENT_RED = "#E24A42";
 export const SKY_BLUE = "#5CC8F5";
@@ -285,13 +285,41 @@ export const pitStyles = {
     justifyContent: "flex-end",
     paddingRight: 16,
   },
-  /** Leaderboard: holds the PIT tag just past the row's right edge, hiding it until it clears the gap box. */
+  /** Leaderboard: holds the PIT tag (then the fuel box) just past the row's right edge, hiding them until they clear the box before. */
   tagSlotPastRow: {
     position: "absolute",
     top: 0,
     bottom: 0,
     left: `calc(100% + ${LEADERBOARD_ROW_GAP}px)`,
+    display: "flex",
+    gap: LEADERBOARD_ROW_GAP,
     overflow: "hidden",
+  },
+  /** Leaderboard, in the pits only: the driver's fuel beside the PIT tag (slides out from behind it). */
+  fuelBox: {
+    height: "100%",
+    boxSizing: "border-box",
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    padding: "0 14px",
+    background: POSITION_CELL_FILL,
+    borderRadius: RADIUS,
+    fontWeight: 700,
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
+    color: "#fff",
+  },
+  fuelBoxIcon: {
+    flexShrink: 0,
+    height: 22,
+    width: "auto",
+    display: "block",
+    color: PIT_YELLOW,
+  },
+  fuelBoxUnit: {
+    marginLeft: 4,
+    fontSize: 15,
   },
   /** Telemetry header: the slot opening beside the name box for the timer and tag. */
   slotBesideName: {
@@ -322,11 +350,36 @@ export const pitStyles = {
   },
 } satisfies Record<string, CSSProperties>;
 
-/** Debug only (`?debug`): the interval reason, past the row's right edge and clear of the PIT tag. */
+// ── Finish (leaderboard rows) ───────────────────────────────────────────────
+
+/** Whole px so the pattern stays crisp; four rows fill the box (the last loses 1px to its 43px height). */
+const FINISH_SQUARE = Math.ceil(BOX_HEIGHT / 4);
+const FINISH_BOX_WIDTH = FINISH_SQUARE * 6;
+
+export const finishStyles = {
+  /** Holds the checkerboard box just past the row's right edge, hiding it until it clears the gap box. Over the PIT tag's slot. */
+  slotPastRow: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: `calc(100% + ${LEADERBOARD_ROW_GAP}px)`,
+    zIndex: 2,
+    overflow: "hidden",
+  },
+  /** Nothing but the pattern, edge to edge. */
+  box: {
+    width: FINISH_BOX_WIDTH,
+    height: "100%",
+    borderRadius: RADIUS,
+    background: `repeating-conic-gradient(#000 0 25%, #fff 0 50%) 0 0 / ${FINISH_SQUARE * 2}px ${FINISH_SQUARE * 2}px`,
+  },
+} satisfies Record<string, CSSProperties>;
+
+/** Debug only (`?debug`): the interval reason, past the row's right edge and clear of the PIT tag and fuel box. */
 export const intervalDebugStyle: CSSProperties = {
   position: "absolute",
   top: "50%",
-  left: `calc(100% + ${LEADERBOARD_ROW_GAP}px + 90px)`,
+  left: `calc(100% + ${LEADERBOARD_ROW_GAP}px + 260px)`,
   transform: "translateY(-50%)",
   padding: "4px 10px",
   borderRadius: 4,
@@ -351,6 +404,9 @@ export function pitTagStyle(final: boolean): CSSProperties {
     borderRadius: RADIUS,
     fontWeight: 700,
     letterSpacing: "0.08em",
+    // Above the leaderboard fuel box, which tucks in behind it.
+    position: "relative",
+    zIndex: 1,
     background: final ? PIT_RESULT_COLOR : accentFill,
     color: final ? POSITION_CELL_FILL : "#fff",
   };
@@ -1325,14 +1381,26 @@ const FASTEST_LAP_BAR_HEIGHT = 35;
 const FASTEST_LAP_NAME_MAX_WIDTH = 560;
 const FASTEST_LAP_TIME_WIDTH = 171;
 
-export const fastestLapStyles = {
-  panel: {
+/**
+ * Top-centre column holding the fastest lap notice and the message notice:
+ * whichever is up sits at the top, and a second one stacks below it.
+ */
+export const topCentreStyles = {
+  stack: {
     position: "absolute",
     top: SCREEN_MARGIN,
-    // Centred with auto margins: motion owns `transform` on its elements.
     left: 0,
     right: 0,
-    margin: "0 auto",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 13,
+    pointerEvents: "none",
+  },
+} satisfies Record<string, CSSProperties>;
+
+export const fastestLapStyles = {
+  panel: {
     width: "fit-content",
     display: "flex",
     flexDirection: "column",
@@ -1414,5 +1482,106 @@ export const fastestLapStyles = {
     fontWeight: 700,
     letterSpacing: "0.08em",
     fontVariantNumeric: "tabular-nums",
+  },
+} satisfies Record<string, CSSProperties>;
+
+// ── Director message notice (top centre) ────────────────────────────────────
+
+/** Level colours, the same as the control panel's `message-*` tokens (src/index.css). */
+export const MESSAGE_LEVEL_COLORS: Record<MessageLevel, string> = {
+  info: "#9ca3af",
+  warning: "#fbbf24",
+  penalty: "#ff9e9e",
+};
+const MESSAGE_LABEL_TEXT = "#0a0a0d";
+const MESSAGE_ROW_HEIGHT = 53;
+const MESSAGE_MAX_WIDTH = 1280;
+const MESSAGE_RECIPIENTS_MAX_WIDTH = 1000;
+
+export const messageNoticeStyles = {
+  panel: {
+    width: "fit-content",
+    maxWidth: MESSAGE_MAX_WIDTH,
+    display: "flex",
+    flexDirection: "column",
+    gap: LEADERBOARD_ROW_GAP,
+    color: "#fff",
+  },
+  row: {
+    display: "flex",
+    gap: LEADERBOARD_ROW_GAP,
+    height: MESSAGE_ROW_HEIGHT,
+  },
+  /** "INFO" / "WARNING" / "PENALTY" box in the level's colour (background set per level). */
+  label: {
+    ...box,
+    height: "100%",
+    flexShrink: 0,
+    padding: "0 24px",
+    borderRadius: RADIUS,
+    color: MESSAGE_LABEL_TEXT,
+    fontSize: 21,
+    fontWeight: 800,
+    letterSpacing: "0.08em",
+  },
+  /** Holds the recipients box, hiding it until it slides past the label's edge; grows to the body's width. */
+  slot: {
+    flex: "1 1 auto",
+    minWidth: 0,
+    overflow: "hidden",
+  },
+  recipients: {
+    height: "100%",
+    display: "flex",
+    alignItems: "center",
+    gap: 26,
+    maxWidth: MESSAGE_RECIPIENTS_MAX_WIDTH,
+    minWidth: "100%",
+    padding: "0 24px",
+    boxSizing: "border-box",
+    background: DARK_FILL,
+    borderRadius: RADIUS,
+    overflow: "hidden",
+  },
+  recipient: {
+    display: "flex",
+    alignItems: "center",
+    gap: 13,
+    flexShrink: 0,
+  },
+  flag: {
+    width: 36,
+    height: 24,
+    flexShrink: 0,
+    borderRadius: 3,
+    objectFit: "cover",
+  },
+  name: {
+    fontSize: 24,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.02em",
+    whiteSpace: "nowrap",
+  },
+  /** "+3 MORE" after the names shown. */
+  more: {
+    fontSize: 19,
+    fontWeight: 700,
+    letterSpacing: "0.06em",
+    color: "rgba(255,255,255,0.7)",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
+  },
+  /** The message itself, under the row (left border in the level's colour, set per level). */
+  body: {
+    padding: "11px 24px",
+    boxSizing: "border-box",
+    background: POSITION_CELL_FILL,
+    borderRadius: RADIUS,
+    borderLeft: "6px solid",
+    fontSize: 24,
+    fontWeight: 600,
+    lineHeight: 1.35,
+    overflowWrap: "anywhere",
   },
 } satisfies Record<string, CSSProperties>;

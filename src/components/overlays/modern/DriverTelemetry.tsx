@@ -4,16 +4,12 @@ import type { StandingRow } from "../../../hooks/useStandings";
 import { bytePct, msToKmh } from "../../../lib/utils";
 import type { DriverTelemetry as Telemetry, OverlayData } from "../../../types";
 import {
-  lapBoxWipe,
-  lapCounterSlideFromBehindLapBox,
-  leaderboardDuration,
-  leaderboardRowWipe,
+  MOVE,
+  panelPieces,
   pitSlotOpen,
   pitTagSlideFromBehindTimer,
   pitTimerTextSlide,
   pitTimerWipe,
-  shortHeaderExitDelay,
-  type RowPosition,
 } from "./animations";
 import { GearStrip } from "./driver-telemetry/GearStrip";
 import { Flag } from "./Flag";
@@ -22,9 +18,8 @@ import { RpmBar } from "./driver-telemetry/RpmBar";
 import { SteeringWheel } from "./driver-telemetry/SteeringWheel";
 import { ACCENT_RED, SKY_BLUE, pitStyles as P, pitTagStyle, telemetryStyles as T } from "./styles";
 
-/** The body is a single row wiping in after the header, like the leaderboard's first row. */
-const BODY_POSITION: RowPosition = { fromTop: 0, fromBottom: 0 };
-const HEADER_EXIT_DELAY = shortHeaderExitDelay(leaderboardDuration(1));
+/** Pieces in the order they come in (PANEL_STAGGER apart); they leave in reverse. */
+const [positionWipe, nameSlide, bodyWipe] = panelPieces([MOVE.boxWipeDown, MOVE.slideFromBehind, MOVE.rowWipe]);
 
 interface Props {
   state: OverlayData;
@@ -52,7 +47,7 @@ export function DriverTelemetry({ state, standings, pits }: Props) {
             country={entry?.country ?? ""}
             pit={pits.get(driverId)}
           />
-          <motion.div custom={BODY_POSITION} variants={leaderboardRowWipe} style={T.body}>
+          <motion.div variants={bodyWipe} style={T.body}>
             <Body telemetry={driver.telemetry} />
           </motion.div>
         </motion.div>
@@ -71,11 +66,11 @@ interface HeaderProps {
 function Header({ position, name, country, pit }: HeaderProps) {
   return (
     <div style={{ display: "flex", alignItems: "center" }}>
-      <motion.div custom={HEADER_EXIT_DELAY} variants={lapBoxWipe} style={T.position}>
+      <motion.div variants={positionWipe} style={T.position}>
         {position > 0 ? position : "–"}
       </motion.div>
       <div style={T.nameSlot}>
-        <motion.div custom={HEADER_EXIT_DELAY} variants={lapCounterSlideFromBehindLapBox} style={T.nameRow}>
+        <motion.div variants={nameSlide} style={T.nameRow}>
           <div style={T.nameBox}>
             <Flag country={country} style={T.flag} />
             <span style={T.name}>{name}</span>
